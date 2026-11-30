@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { api } from "../../api/client";
+import { API_BASE, api } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { useToast } from "../../components/ui/Toast";
 import { ErrorView, LoadingView } from "../../components/ui/StateViews";
@@ -8,6 +8,7 @@ import OrderLinesTable from "../../components/orders/OrderLinesTable";
 import CameraCapture from "../../components/orders/CameraCapture";
 import useSpeechRecognition from "../../hooks/useSpeechRecognition";
 import { formatDictation, newRow, parseOrderText } from "../../utils/parseOrderText";
+import { cleanOcrText, prepareImage } from "../../utils/image";
 import { normUnit, unitLabel } from "../../utils/units";
 import { validateLines } from "../../utils/validateOrder";
 
@@ -32,6 +33,7 @@ export default function NewOrder() {
   const [notes, setNotes] = useState("");
   const [poRef, setPoRef] = useState("");
   const [file, setFile] = useState(null);
+  const [attachmentId, setAttachmentId] = useState(null); // photo saved on the server
   const [previewUrl, setPreviewUrl] = useState("");
   const [fileError, setFileError] = useState("");
   const [extractMsg, setExtractMsg] = useState("");
@@ -89,6 +91,7 @@ export default function NewOrder() {
         setRows((order.items || []).map((r) => ({ ...r, unit: normUnit(r.unit) })));
         setNotes(order.notes || "");
         setPoRef(order.poRef || "");
+        setAttachmentId(order.attachmentId || null);
         setLoad({ loading: false, error: "" });
       })
       .catch((e) => alive && setLoad({ loading: false, error: e.message }));
@@ -161,14 +164,23 @@ export default function NewOrder() {
     setBusy("extract");
     setExtractMsg("");
     try {
-      const res = await api.post("/dealer/orders/extract", {
-        fileName: file.name,
-        fileType: file.type,
-        fileSize: file.size,
-      });
-      const items = (res.items || []).map((i) => newRow({ ...i, source: "ocr", confirmed: false, needsReview: true }));
-      if (items.length) setRowsDirty([...rows, ...items]);
-      else setExtractMsg("No items could be read. Please type them in manually.");
+      const { base64, mimeType } = await prepareImage(file);
+      const res = await api.post("/dealer/orders/extract", { image: base64, mimeType });
+      setAttachmentId(res.uploadId || null);
+      setDirty(true);
+      // Everything read from a photo must be checked and confirmed by the dealer.
+      const items = parseOrderText(cleanOcrText(res.text)).map((r) => ({
+        ...r,
+        source: "ocr",
+        confirmed: false,
+        needsReview: true,
+      }));
+      if (items.length) {
+        setRowsDirty([...rows, ...items]);
+        toast(`${items.length} line${items.length === 1 ? "" : "s"} read from your photo. Please check each one.`);
+      } else {
+        setExtractMsg(res.message || "No items could be read. Please type them in manually.");
+      }
     } catch (e) {
       setExtractMsg(e.message);
     } finally {
@@ -178,12 +190,12 @@ export default function NewOrder() {
 
   // Delivery address is not collected: PRV already has it on the dealer account.
   const buildPayload = () => ({
-    inputType: file && text.trim() ? "mixed" : file ? "image" : "typed",
+    inputType: (file || attachmentId) && text.trim() ? "mixed" : file || attachmentId ? "image" : "typed",
     rawText: text,
     items: rows,
     notes,
     poRef,
-    attachmentName: file ? file.name : null,
+    attachmentId,
   });
 
   const persist = async () => {
@@ -248,6 +260,7 @@ export default function NewOrder() {
     );
 
   const working = busy !== "";
+  const shownImage = previewUrl || (attachmentId ? `${API_BASE}/dealer/uploads/${attachmentId}` : "");
 
   return (
     <>
@@ -355,8 +368,8 @@ export default function NewOrder() {
                 pickFile(e.dataTransfer.files?.[0]);
               }}
             >
-              {previewUrl ? (
-                <img src={previewUrl} alt="Preview of your uploaded order list" className="drop-preview" />
+              {shownImage ? (
+                <img src={shownImage} alt="Preview of your uploaded order list" className="drop-preview" />
               ) : (
                 <p>Drag an image here, or</p>
               )}
@@ -367,18 +380,20 @@ export default function NewOrder() {
 
               <div className="btn-row">
                 <button type="button" className="btn btn-primary" onClick={() => setCameraOpen(true)} disabled={working}>
-                  📷 {file ? "Retake photo" : "Take photo"}
+                  📷 {shownImage ? "Retake photo" : "Take photo"}
                 </button>
                 <button type="button" className="btn btn-outline" onClick={() => galleryInputRef.current?.click()} disabled={working}>
                   Choose from gallery
                 </button>
-                {file && (
+                {(file || attachmentId) && (
                   <button
                     type="button"
                     className="btn btn-outline"
                     onClick={() => {
                       setFile(null);
+                      setAttachmentId(null);
                       setExtractMsg("");
+                      setDirty(true);
                     }}
                   >
                     Remove
@@ -398,8 +413,8 @@ export default function NewOrder() {
                   {busy === "extract" ? "Reading image…" : "Read items from image"}
                 </button>
                 <small className="muted">
-                  The image is shown for your reference. Saving it with the order is switched on once file storage is
-                  connected.
+                  Reading is a best effort. Handwriting can be misread, so please check every line. Your photo stays
+                  attached to the order for PRV to see.
                 </small>
               </>
             )}
