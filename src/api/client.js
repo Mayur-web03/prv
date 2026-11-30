@@ -5,6 +5,7 @@
 //   VITE_API_URL=https://api.example.com  (default "/api")
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
+export const API_BASE = BASE;
 const USE_MOCK = import.meta.env.VITE_USE_MOCK !== "false";
 
 export class ApiError extends Error {
@@ -59,4 +60,3 @@ export const api = {
   patch: (p, b) => request("PATCH", p, b ?? {}),
   del: (p) => request("DELETE", p),
 };
-
