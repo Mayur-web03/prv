@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api } from "../../api/client";
+import { API_BASE, api } from "../../api/client";
 import useApi from "../../hooks/useApi";
 import { useToast } from "../../components/ui/Toast";
 import { ErrorView, Skeleton } from "../../components/ui/StateViews";
@@ -96,6 +96,19 @@ export default function OrderDetail() {
         </div>
         <p className="muted small">Prices and totals appear here after PRV confirms your order.</p>
       </section>
+
+      {order.attachmentId && (
+        <section className="panel">
+          <h2>Your photo</h2>
+          <a href={`${API_BASE}/dealer/uploads/${order.attachmentId}`} target="_blank" rel="noreferrer">
+            <img
+              className="drop-preview"
+              src={`${API_BASE}/dealer/uploads/${order.attachmentId}`}
+              alt="Photo of the order list you uploaded"
+            />
+          </a>
+        </section>
+      )}
 
       <section className="panel">
         <h2>Details</h2>
