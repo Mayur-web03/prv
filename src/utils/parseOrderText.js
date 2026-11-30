@@ -1,17 +1,13 @@
 import products from "../data/product";
+import { isSupportedUnit, normUnit } from "./units";
 
-export const UNITS = ["pcs", "set", "box", "pair", "carton", "dozen"];
-
-const UNIT_MAP = {
-  piece: "pcs", pieces: "pcs", pc: "pcs", pcs: "pcs", nos: "pcs", no: "pcs", unit: "pcs", units: "pcs",
-  set: "set", sets: "set", box: "box", boxes: "box", pair: "pair", pairs: "pair",
-  carton: "carton", cartons: "carton", ctn: "carton", dozen: "dozen", doz: "dozen",
-};
-
-const UNIT_RE = "pieces|piece|pcs|pc|nos|no|units|unit|sets|set|boxes|box|pairs|pair|cartons|carton|ctn|dozen|doz";
+// Includes words we don't offer as units (set, pair, dozen) so they are still
+// recognised; they are mapped to Pcs and flagged for the dealer to check.
+const UNIT_RE =
+  "wholesale\\s+packs?|wholesale|pieces|piece|pcs|pc|nos|no|units|unit|boxes|box|cartons|carton|ctn|packs|pack|sets|set|pairs|pair|dozen|doz";
 const NUM = "(\\d+(?:\\.\\d+)?)";
 
-// "20 pcs angle valve", "2 sets of taps"
+// "20 pcs angle valve", "2 cartons of taps"
 const LEAD_UNIT = new RegExp(`^${NUM}\\s*(?:x\\s+|×\\s*)?(${UNIT_RE})\\b\\.?\\s*(?:of\\s+)?(.+)$`, "i");
 // "5 x tap", "5x tap"
 const LEAD_X = new RegExp(`^${NUM}\\s*(?:x\\s+|×\\s*)(.+)$`, "i");
@@ -20,6 +16,11 @@ const TRAIL = new RegExp(`^(.+?)(\\s+[x×]\\s*|\\s*[-:–@]\\s*|\\s+)${NUM}\\s*(
 // "20 angle valve" (bare number first; not a size like 15mm)
 const LEAD_BARE = new RegExp(`^${NUM}\\s+(?!(?:mm|cm|inch|inches|in|ft)\\b)(.+)$`, "i");
 const UNIT_ONLY = new RegExp(`^(?:${UNIT_RE})$`, "i");
+
+// Speech has no line breaks. Split after "<number> <unit>" when more words follow,
+// so "angle valve 20 pcs health faucet 10 pcs" becomes two lines.
+const SPLIT_AFTER = new RegExp(`(\\d+(?:\\.\\d+)?\\s*(?:${UNIT_RE})\\b(?!\\s+packs?\\b))\\s*(?:,|and|then|aur)?\\s+(?=\\p{L})`, "giu");
+export const formatDictation = (text) => String(text || "").trim().replace(SPLIT_AFTER, "$1\n");
 
 const uid = () =>
   typeof crypto !== "undefined" && crypto.randomUUID
@@ -67,14 +68,16 @@ export function newRow(p = {}) {
 function build(name, qty, unit, conf) {
   const q = qty === "" ? "" : Number(qty);
   let c = conf;
-  // Odd quantities are exactly what OCR/typing gets wrong, so never trust them.
+  let note = "";
+  const raw = String(unit || "").trim();
+  // Unit we don't offer (set / pair / dozen): keep what they wrote in the note and flag it.
+  if (raw && !isSupportedUnit(raw)) {
+    note = `Dealer wrote: ${raw}`;
+    c = Math.min(c, 0.5);
+  }
+  // Odd quantities are exactly what OCR/typing/speech gets wrong, so never trust them.
   if (q !== "" && (!Number.isInteger(q) || q <= 0 || q > 5000)) c = Math.min(c, 0.5);
-  return {
-    name: clean(name),
-    quantity: q,
-    unit: UNIT_MAP[String(unit || "").toLowerCase()] || "pcs",
-    confidence: c,
-  };
+  return { name: clean(name), quantity: q, unit: normUnit(raw), note, confidence: c };
 }
 
 function parseLine(line) {
