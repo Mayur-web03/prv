@@ -1,44 +1,119 @@
+-- PRV portal schema. Run once in the Neon SQL Editor. Safe to re-run (IF NOT EXISTS).
+-- Money columns are intentionally absent: prices, tax and credit rules are not confirmed yet.
 
-CREATE TABLE IF NOT EXISTS dealer_applications (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    status TEXT NOT NULL DEFAULT 'new',
-    full_name TEXT NOT NULL,
-    business_name TEXT NOT NULL,
-    email TEXT NOT NULL,
-    phone TEXT NOT NULL,
-    city TEXT NOT NULL,
-    state TEXT NOT NULL,
-    pincode TEXT NOT NULL,
-    business_type TEXT NOT NULL,
-    years_in_business INTEGER,
-    gstin TEXT,
-    existing_brands TEXT,
-    message TEXT,
-    consent BOOLEAN NOT NULL
+create table if not exists dealers (
+  id          uuid primary key default gen_random_uuid(),
+  company     text not null,
+  address     text,
+  gst_number  text,
+  phone       text,
+  status      text not null default 'active' check (status in ('active', 'suspended')),
+  credit_days integer,                       -- NULL until the business confirms credit terms
+  created_at  timestamptz not null default now()
 );
 
-CREATE INDEX IF NOT EXISTS dealer_applications_created_idx
-ON dealer_applications (created_at DESC);
-
-CREATE INDEX IF NOT EXISTS dealer_applications_email_idx
-ON dealer_applications (email, created_at DESC);
-
-CREATE TABLE IF NOT EXISTS enquiries (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    status TEXT NOT NULL DEFAULT 'new',
-    name TEXT NOT NULL,
-    email TEXT NOT NULL,
-    phone TEXT,
-    topic TEXT NOT NULL,
-    product TEXT,
-    message TEXT NOT NULL,
-    consent BOOLEAN NOT NULL
+create table if not exists users (
+  id            uuid primary key default gen_random_uuid(),
+  email         text not null unique check (email = lower(email)),
+  name          text not null,
+  password_hash text not null,
+  role          text not null check (role in
+                  ('dealer', 'super_admin', 'order_manager', 'catalog_manager', 'accounts', 'dispatch')),
+  dealer_id     uuid references dealers (id),
+  active        boolean not null default true,
+  created_at    timestamptz not null default now(),
+  check ((role = 'dealer') = (dealer_id is not null))
 );
 
-CREATE INDEX IF NOT EXISTS enquiries_created_idx
-ON enquiries (created_at DESC);
+-- Sessions store only a SHA-256 hash of the cookie token, never the token itself.
+create table if not exists sessions (
+  id         text primary key,
+  user_id    uuid not null references users (id) on delete cascade,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists sessions_user_idx on sessions (user_id);
 
-CREATE INDEX IF NOT EXISTS enquiries_email_idx
-ON enquiries (email, created_at DESC);
+create table if not exists login_attempts (
+  id    bigserial primary key,
+  email text not null,
+  ip    text,
+  ok    boolean not null,
+  at    timestamptz not null default now()
+);
+create index if not exists login_attempts_email_idx on login_attempts (email, at);
+create index if not exists login_attempts_ip_idx on login_attempts (ip, at);
+
+-- Order photos. Base64 text keeps this simple; move to private object storage when volume grows.
+create table if not exists uploads (
+  id          uuid primary key default gen_random_uuid(),
+  dealer_id   uuid not null references dealers (id),
+  uploaded_by uuid references users (id),
+  mime        text not null,
+  size_bytes  integer not null,
+  data_b64    text not null,
+  ocr_text    text,
+  created_at  timestamptz not null default now()
+);
+create index if not exists uploads_dealer_idx on uploads (dealer_id, created_at);
+
+create table if not exists orders (
+  id                    uuid primary key default gen_random_uuid(),
+  reference             text unique,
+  dealer_id             uuid not null references dealers (id),
+  created_by            uuid references users (id),
+  status                text not null default 'draft' check (status in
+                          ('draft', 'pending_approval', 'needs_clarification', 'approved', 'processing',
+                           'ready_for_dispatch', 'dispatched', 'delivered', 'rejected', 'cancelled')),
+  input_type            text not null default 'typed' check (input_type in ('typed', 'image', 'mixed')),
+  raw_text              text,
+  notes                 text,
+  po_ref                text,
+  delivery_address      text,                 -- copied from the dealer account when submitted
+  attachment_id         uuid references uploads (id),
+  clarification_message text,
+  created_at            timestamptz not null default now(),
+  updated_at            timestamptz not null default now(),
+  submitted_at          timestamptz
+);
+create index if not exists orders_dealer_idx on orders (dealer_id, updated_at desc);
+create index if not exists orders_status_idx on orders (status);
+
+create table if not exists order_items (
+  id           uuid primary key default gen_random_uuid(),
+  order_id     uuid not null references orders (id) on delete cascade,
+  position     integer not null,
+  source_text  text,
+  name         text not null default '',
+  match_name   text,
+  sku          text,
+  quantity     numeric(12, 2),
+  unit         text not null default 'pcs' check (unit in ('carton', 'pcs', 'wholesale pack')),
+  note         text,
+  confidence   real,
+  needs_review boolean not null default false,
+  confirmed    boolean not null default false,
+  source       text not null default 'manual'
+);
+create index if not exists order_items_order_idx on order_items (order_id, position);
+
+create table if not exists order_status_history (
+  id         bigserial primary key,
+  order_id   uuid not null references orders (id) on delete cascade,
+  old_status text,
+  new_status text not null,
+  actor_id   uuid references users (id),
+  note       text,
+  at         timestamptz not null default now()
+);
+create index if not exists order_history_idx on order_status_history (order_id, at);
+
+create table if not exists audit_logs (
+  id        bigserial primary key,
+  actor_id  uuid references users (id),
+  action    text not null,
+  entity    text not null,
+  entity_id text,
+  detail    jsonb,
+  at        timestamptz not null default now()
+);
