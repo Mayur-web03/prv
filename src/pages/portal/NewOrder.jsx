@@ -1,16 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { useToast } from "../../components/ui/Toast";
 import { ErrorView, LoadingView } from "../../components/ui/StateViews";
 import OrderLinesTable from "../../components/orders/OrderLinesTable";
-import { newRow, parseOrderText } from "../../utils/parseOrderText";
+import CameraCapture from "../../components/orders/CameraCapture";
+import useSpeechRecognition from "../../hooks/useSpeechRecognition";
+import { formatDictation, newRow, parseOrderText } from "../../utils/parseOrderText";
+import { normUnit, unitLabel } from "../../utils/units";
 import { validateLines } from "../../utils/validateOrder";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const OK_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const EXAMPLE = "Angle valve 20 pcs\nHealth faucet 10 pcs\nOverhead shower 5 pcs";
+const EXAMPLE = "Angle valve 20 pcs\nHealth faucet 10 cartons\nOverhead shower 5 wholesale pack";
+const LANGS = [
+  { code: "en-IN", label: "English (India)" },
+  { code: "hi-IN", label: "हिन्दी (Hindi)" },
+];
 
 export default function NewOrder() {
   const { user } = useAuth();
@@ -24,22 +31,25 @@ export default function NewOrder() {
   const [rows, setRows] = useState([]);
   const [notes, setNotes] = useState("");
   const [poRef, setPoRef] = useState("");
-  const [address, setAddress] = useState(user?.address || "");
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [fileError, setFileError] = useState("");
   const [extractMsg, setExtractMsg] = useState("");
   const [dragging, setDragging] = useState(false);
   const [load, setLoad] = useState({ loading: !!draftParam, error: "" });
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(""); // "" | save | submit | extract
   const [problems, setProblems] = useState([]);
   const [dirty, setDirty] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [lang, setLang] = useState("en-IN");
 
   const loadedId = useRef(null);
   const lastParsed = useRef("");
   const dialogRef = useRef(null);
-  const fileInputRef = useRef(null);
+  const galleryInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
   const problemsRef = useRef(null);
 
   const field = (setter) => (e) => {
@@ -51,9 +61,17 @@ export default function NewOrder() {
     setDirty(true);
   };
 
+  // Voice: spoken words are appended to the text box. The dealer still presses "Extract items".
+  const onVoice = useCallback((spoken) => {
+    if (!spoken) return;
+    setText((prev) => `${prev && !prev.endsWith("\n") ? `${prev}\n` : prev}${formatDictation(spoken)}`);
+    setDirty(true);
+  }, []);
+  const voice = useSpeechRecognition({ lang, onFinal: onVoice });
+
   // Resume a saved draft
   useEffect(() => {
-    if (!draftParam || loadedId.current === draftParam) return;
+    if (!draftParam || loadedId.current === draftParam) return undefined;
     let alive = true;
     setLoad({ loading: true, error: "" });
     api
@@ -68,21 +86,20 @@ export default function NewOrder() {
         setOrderId(order.id);
         setText(order.rawText || "");
         lastParsed.current = order.rawText || "";
-        setRows(order.items || []);
+        setRows((order.items || []).map((r) => ({ ...r, unit: normUnit(r.unit) })));
         setNotes(order.notes || "");
         setPoRef(order.poRef || "");
-        setAddress(order.deliveryAddress || "");
         setLoad({ loading: false, error: "" });
       })
       .catch((e) => alive && setLoad({ loading: false, error: e.message }));
     return () => {
       alive = false;
     };
-  }, [draftParam, navigate]);
+  }, [draftParam, navigate, attempt]);
 
   // Warn before leaving with unsaved changes
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty) return undefined;
     const handler = (e) => {
       e.preventDefault();
       e.returnValue = "";
@@ -95,7 +112,7 @@ export default function NewOrder() {
   useEffect(() => {
     if (!file) {
       setPreviewUrl("");
-      return;
+      return undefined;
     }
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
@@ -124,9 +141,15 @@ export default function NewOrder() {
     setDirty(true);
   };
 
+  const onInputPick = (e) => {
+    pickFile(e.target.files?.[0]);
+    e.target.value = ""; // allow picking the same file again
+  };
+
   const extractTyped = () => {
+    voice.stop();
     const parsed = parseOrderText(text);
-    if (!parsed.length) return toast("Type at least one item first.", "error");
+    if (!parsed.length) return toast("Type or speak at least one item first.", "error");
     if (text === lastParsed.current) return toast("These items are already in the table below.", "error");
     lastParsed.current = text;
     setRowsDirty([...rows, ...parsed]);
@@ -153,21 +176,19 @@ export default function NewOrder() {
     }
   };
 
+  // Delivery address is not collected: PRV already has it on the dealer account.
   const buildPayload = () => ({
     inputType: file && text.trim() ? "mixed" : file ? "image" : "typed",
     rawText: text,
     items: rows,
     notes,
     poRef,
-    deliveryAddress: address,
     attachmentName: file ? file.name : null,
   });
 
   const persist = async () => {
     const body = buildPayload();
-    const res = orderId
-      ? await api.put(`/dealer/orders/${orderId}`, body)
-      : await api.post("/dealer/orders", body);
+    const res = orderId ? await api.put(`/dealer/orders/${orderId}`, body) : await api.post("/dealer/orders", body);
     const saved = res.order;
     setOrderId(saved.id);
     loadedId.current = saved.id;
@@ -177,6 +198,7 @@ export default function NewOrder() {
   };
 
   const saveDraft = async () => {
+    voice.stop();
     if (!rows.length && !text.trim()) return toast("Nothing to save yet.", "error");
     setBusy("save");
     try {
@@ -190,8 +212,8 @@ export default function NewOrder() {
   };
 
   const openSubmit = () => {
+    voice.stop();
     const errs = validateLines(rows);
-    if (!address.trim()) errs.push("Enter a delivery address.");
     setProblems(errs);
     if (errs.length) return toast("Please fix the items listed below the table.", "error");
     setConfirmOpen(true);
@@ -214,7 +236,16 @@ export default function NewOrder() {
   };
 
   if (load.loading) return <LoadingView label="Opening your draft…" />;
-  if (load.error) return <ErrorView message={load.error} onRetry={() => setLoad({ loading: false, error: "" })} />;
+  if (load.error)
+    return (
+      <ErrorView
+        message={load.error}
+        onRetry={() => {
+          loadedId.current = null;
+          setAttempt((a) => a + 1);
+        }}
+      />
+    );
 
   const working = busy !== "";
 
@@ -227,14 +258,14 @@ export default function NewOrder() {
         </button>
       </div>
       <p className="muted lead">
-        Type your list or upload a photo. Nothing is sent until you press <strong>Submit for Approval</strong>.
+        Type, speak, or photograph your list. Nothing is sent until you press <strong>Submit for Approval</strong>.
       </p>
 
       <section className="panel" aria-labelledby="s1">
         <h2 id="s1">1. Add your items</h2>
         <div className="input-grid">
           <div className="field">
-            <label htmlFor="order-text">Type your order</label>
+            <label htmlFor="order-text">Type or speak your order</label>
             <textarea
               id="order-text"
               className="input"
@@ -244,6 +275,53 @@ export default function NewOrder() {
               onChange={field(setText)}
               disabled={working}
             />
+
+            <div className="voice-row">
+              {voice.supported ? (
+                <>
+                  <button
+                    type="button"
+                    className={`btn btn-outline mic-btn ${voice.listening ? "is-live" : ""}`}
+                    onClick={voice.toggle}
+                    aria-pressed={voice.listening}
+                    disabled={working}
+                  >
+                    <span className="mic-dot" aria-hidden="true" />
+                    {voice.listening ? "Stop listening" : "🎤 Speak your order"}
+                  </button>
+                  <label className="visually-hidden" htmlFor="voice-lang">
+                    Speech language
+                  </label>
+                  <select
+                    id="voice-lang"
+                    className="input voice-lang"
+                    value={lang}
+                    onChange={(e) => setLang(e.target.value)}
+                    disabled={voice.listening || working}
+                  >
+                    {LANGS.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.label}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : (
+                <small className="muted">Voice input isn't supported in this browser. Try Chrome or Edge.</small>
+              )}
+            </div>
+            {voice.listening && (
+              <div className="voice-live" role="status" aria-live="polite">
+                Listening… say the product, then quantity and unit (e.g. “angle valve 20 pcs”).
+                {voice.interim && <em> {voice.interim}</em>}
+              </div>
+            )}
+            {voice.error && (
+              <div className="form-error" role="alert">
+                {voice.error}
+              </div>
+            )}
+
             <div className="btn-row">
               <button type="button" className="btn btn-primary" onClick={extractTyped} disabled={working || !text.trim()}>
                 Extract items
@@ -263,7 +341,7 @@ export default function NewOrder() {
           </div>
 
           <div className="field">
-            <span className="field-label">Or upload a photo / screenshot</span>
+            <span className="field-label">Or take / upload a photo of your list</span>
             <div
               className={`dropzone ${dragging ? "is-drag" : ""}`}
               onDragOver={(e) => {
@@ -282,16 +360,17 @@ export default function NewOrder() {
               ) : (
                 <p>Drag an image here, or</p>
               )}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                hidden
-                onChange={(e) => pickFile(e.target.files?.[0])}
-              />
+
+              <input ref={galleryInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onInputPick} />
+              {/* Fallback for phones whose browser blocks the live camera */}
+              <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" hidden onChange={onInputPick} />
+
               <div className="btn-row">
-                <button type="button" className="btn btn-outline" onClick={() => fileInputRef.current?.click()}>
-                  {file ? "Replace image" : "Choose image / take photo"}
+                <button type="button" className="btn btn-primary" onClick={() => setCameraOpen(true)} disabled={working}>
+                  📷 {file ? "Retake photo" : "Take photo"}
+                </button>
+                <button type="button" className="btn btn-outline" onClick={() => galleryInputRef.current?.click()} disabled={working}>
+                  Choose from gallery
                 </button>
                 {file && (
                   <button
@@ -335,9 +414,7 @@ export default function NewOrder() {
 
       <section className="panel" aria-labelledby="s2">
         <h2 id="s2">2. Review and edit</h2>
-        {rows.length === 0 && (
-          <p className="muted">Your items will appear here. You can also add them one by one.</p>
-        )}
+        {rows.length === 0 && <p className="muted">Your items will appear here. You can also add them one by one.</p>}
         <OrderLinesTable rows={rows} onChange={setRowsDirty} />
         {problems.length > 0 && (
           <div className="form-error problems" role="alert" tabIndex={-1} ref={problemsRef}>
@@ -352,20 +429,21 @@ export default function NewOrder() {
       </section>
 
       <section className="panel" aria-labelledby="s3">
-        <h2 id="s3">3. Delivery and submit</h2>
+        <h2 id="s3">3. Submit</h2>
         <div className="input-grid">
-          <div className="field">
-            <label htmlFor="addr">Delivery address</label>
-            <textarea id="addr" className="input" rows={3} value={address} onChange={field(setAddress)} disabled={working} />
-          </div>
           <div className="field">
             <label htmlFor="po">PO / reference (optional)</label>
             <input id="po" className="input" value={poRef} onChange={field(setPoRef)} disabled={working} />
+          </div>
+          <div className="field">
             <label htmlFor="notes">Notes for PRV (optional)</label>
             <textarea id="notes" className="input" rows={2} value={notes} onChange={field(setNotes)} disabled={working} />
           </div>
         </div>
-        <p className="muted small">Prices and totals are confirmed by PRV after review. No final amount is shown now.</p>
+        <p className="muted small">
+          Goods are delivered to the address on your dealer account. Prices and totals are confirmed by PRV after
+          review; no final amount is shown now.
+        </p>
         <div className="btn-row">
           <button type="button" className="btn btn-outline" onClick={saveDraft} disabled={working}>
             {busy === "save" ? "Saving…" : "Save draft"}
@@ -376,20 +454,50 @@ export default function NewOrder() {
         </div>
       </section>
 
+      <CameraCapture
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={(f) => {
+          pickFile(f);
+          setCameraOpen(false);
+        }}
+        onFallback={() => {
+          setCameraOpen(false);
+          cameraInputRef.current?.click();
+        }}
+      />
+
       <dialog ref={dialogRef} className="confirm-dialog" onClose={() => setConfirmOpen(false)} aria-labelledby="dlg-title">
         <h2 id="dlg-title">Submit for approval?</h2>
-        <p className="muted">PRV will review your order. It is not confirmed until an admin approves it.</p>
-        <ul className="confirm-lines">
-          {rows.map((r) => (
-            <li key={r.id}>
-              {r.name} — {r.quantity} {r.unit}
-              {r.note ? ` (${r.note})` : ""}
-            </li>
-          ))}
-        </ul>
-        <p>
-          <strong>Deliver to:</strong> {address}
+        <p className="muted">
+          Ordering as <strong>{user?.company || user?.name}</strong>. PRV will review your order. It is not confirmed
+          until an admin approves it.
         </p>
+        <div className="table-scroll">
+          <table className="confirm-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Item</th>
+                <th>Qty</th>
+                <th>Unit</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={r.id}>
+                  <td>{i + 1}</td>
+                  <td>
+                    {r.name}
+                    {r.note && <small className="muted"> ({r.note})</small>}
+                  </td>
+                  <td className="num">{r.quantity}</td>
+                  <td>{unitLabel(r.unit)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {poRef && (
           <p>
             <strong>PO / reference:</strong> {poRef}
