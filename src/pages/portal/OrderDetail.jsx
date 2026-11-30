@@ -7,6 +7,7 @@ import { ErrorView, Skeleton } from "../../components/ui/StateViews";
 import StatusBadge from "../../components/orders/StatusBadge";
 import { fmtDateTime } from "../../utils/format";
 import { statusLabel } from "../../utils/orderStatus";
+import { unitLabel } from "../../utils/units";
 
 export default function OrderDetail() {
   const { id } = useParams();
@@ -67,38 +68,38 @@ export default function OrderDetail() {
 
       <section className="panel">
         <h2>Items</h2>
-        <table className="lines-table data-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Product</th>
-              <th>Catalogue match</th>
-              <th>Qty</th>
-              <th>Note</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(order.items || []).map((it, i) => (
-              <tr key={it.id || i}>
-                <td data-label="Line">{i + 1}</td>
-                <td data-label="Product">{it.name}</td>
-                <td data-label="Match">{it.matchName || "—"}</td>
-                <td data-label="Qty">
-                  {it.quantity} {it.unit}
-                </td>
-                <td data-label="Note">{it.note || "—"}</td>
+        <div className="table-scroll">
+          <table className="lines-table data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Product</th>
+                <th>Catalogue match</th>
+                <th>Qty</th>
+                <th>Unit</th>
+                <th>Note</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {(order.items || []).map((it, i) => (
+                <tr key={it.id || i}>
+                  <td data-label="Line">{i + 1}</td>
+                  <td data-label="Product">{it.name}</td>
+                  <td data-label="Match">{it.matchName || "—"}</td>
+                  <td data-label="Qty">{it.quantity}</td>
+                  <td data-label="Unit">{unitLabel(it.unit)}</td>
+                  <td data-label="Note">{it.note || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <p className="muted small">Prices and totals appear here after PRV confirms your order.</p>
       </section>
 
       <section className="panel">
         <h2>Details</h2>
         <dl className="detail-list">
-          <dt>Delivery address</dt>
-          <dd>{order.deliveryAddress || "—"}</dd>
           <dt>PO / reference</dt>
           <dd>{order.poRef || "—"}</dd>
           <dt>Your notes</dt>
