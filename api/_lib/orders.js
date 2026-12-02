@@ -13,9 +13,9 @@ const SOURCES = ["typed", "ocr", "manual"];
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_B64 = 4_200_000; // Vercel rejects request bodies over ~4.5 MB
 
-const str = (v, max) => String(v ?? "").slice(0, max);
-const iso = (v) => (v ? new Date(v).toISOString() : null);
-const assertId = (id) => {
+export const str = (v, max) => String(v ?? "").slice(0, max);
+export const iso = (v) => (v ? new Date(v).toISOString() : null);
+export const assertId = (id) => {
   if (!UUID.test(String(id))) throw new ApiError(404, "Not found.");
 };
 const requireDealer = (user) => {
@@ -27,7 +27,7 @@ const requireAdmin = (user) => {
 
 // ---------- cleaning and validation (server is the source of truth) ----------
 
-function cleanItems(items) {
+export function cleanItems(items) {
   if (items == null) return [];
   if (!Array.isArray(items)) throw new ApiError(422, "Items must be a list.");
   if (items.length > 200) throw new ApiError(422, "An order can have at most 200 lines.");
@@ -51,7 +51,7 @@ function cleanItems(items) {
   });
 }
 
-function lineErrors(rows) {
+export function lineErrors(rows) {
   const errors = [];
   if (!rows.length) errors.push("Add at least one item.");
   rows.forEach((r, i) => {
@@ -71,7 +71,7 @@ async function checkAttachment(sql, user, id) {
   return id;
 }
 
-const itemInsert = (sql, orderId, items) =>
+export const itemInsert = (sql, orderId, items) =>
   items.length
     ? [
         sql`insert into order_items
@@ -94,7 +94,7 @@ const draftFields = (body) => ({
 
 // ---------- shaping ----------
 
-function shapeItem(r) {
+export function shapeItem(r) {
   return {
     id: r.id,
     sourceText: r.source_text || "",
@@ -118,6 +118,9 @@ async function loadOrder(sql, user, id) {
   if (!o) throw new ApiError(404, "Order not found.");
   const items = await sql`select * from order_items where order_id = ${o.id} order by position`;
   const history = await sql`select new_status, note, at from order_status_history where order_id = ${o.id} order by at, id`;
+  const disp = await sql`
+    select transporter, tracking_no, dispatch_date, delivered_at from dispatches
+    where order_id = ${o.id} order by created_at desc limit 1`;
   return {
     id: o.id,
     reference: o.reference,
@@ -131,6 +134,14 @@ async function loadOrder(sql, user, id) {
     submittedAt: iso(o.submitted_at),
     updatedAt: iso(o.updated_at),
     clarification: o.status === "needs_clarification" ? { message: o.clarification_message || "" } : null,
+    dispatch: disp[0]
+      ? {
+          transporter: disp[0].transporter,
+          trackingNo: disp[0].tracking_no || "",
+          dispatchDate: disp[0].dispatch_date ? new Date(disp[0].dispatch_date).toISOString().slice(0, 10) : null,
+          deliveredAt: iso(disp[0].delivered_at),
+        }
+      : null,
     items: items.map(shapeItem),
     history: history.map((h) => ({ status: h.new_status, note: h.note || "", at: iso(h.at) })),
   };
@@ -233,6 +244,11 @@ export async function submitOrder(user, id) {
             where id = ${id}::uuid and dealer_id = ${user.dealerId}::uuid and status = 'draft'`,
         sql`insert into order_status_history (order_id, old_status, new_status, actor_id, note)
             values (${id}::uuid, 'draft', 'pending_approval', ${user.id}::uuid, 'Submitted by you')`,
+        sql`insert into order_snapshots (order_id, kind, items, actor_id)
+            select ${id}::uuid, 'submitted',
+                   (select coalesce(jsonb_agg(to_jsonb(i) - 'order_id' order by i.position), '[]'::jsonb)
+                    from order_items i where i.order_id = ${id}::uuid),
+                   ${user.id}::uuid`,
         sql`insert into audit_logs (actor_id, action, entity, entity_id, detail)
             values (${user.id}::uuid, 'order.submit', 'order', ${id},
                     ${JSON.stringify({ reference: ref, lines: rows.length })}::jsonb)`,
@@ -310,9 +326,10 @@ export async function extract(user, body) {
   return { uploadId: id, text, message };
 }
 
-// Dealers can open only their own photos; admin roles can open any.
+// Dealers can open only their own photos; only order/dispatch staff can open any.
 export async function sendUpload(user, id, res) {
   assertId(id);
+  if (!["dealer", "super_admin", "order_manager", "dispatch"].includes(user.role)) throw new ApiError(403, "Forbidden.");
   const sql = getSql();
   const rows =
     user.role === "dealer"
@@ -373,3 +390,27 @@ export async function adminSummary(user) {
   };
 }
 
+// ---------- in-app notifications for dealers ----------
+
+export async function listNotifications(user) {
+  requireDealer(user);
+  const rows = await getSql()`
+    select id, order_id, message, created_at, read_at from notifications
+    where dealer_id = ${user.dealerId}::uuid order by id desc limit 20`;
+  return {
+    unread: rows.filter((n) => !n.read_at).length,
+    notifications: rows.map((n) => ({
+      id: String(n.id),
+      orderId: n.order_id,
+      message: n.message,
+      createdAt: iso(n.created_at),
+      read: !!n.read_at,
+    })),
+  };
+}
+
+export async function markNotificationsRead(user) {
+  requireDealer(user);
+  await getSql()`update notifications set read_at = now() where dealer_id = ${user.dealerId}::uuid and read_at is null`;
+  return { ok: true };
+}
