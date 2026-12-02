@@ -18,6 +18,8 @@ import { DealerDashboard, AdminDashboard, Placeholder } from "./pages/portal/Das
 import NewOrder from "./pages/portal/NewOrder";
 import Orders from "./pages/portal/Orders";
 import OrderDetail from "./pages/portal/OrderDetail";
+import AdminOrders, { AdminDispatch } from "./pages/portal/AdminOrders";
+import AdminOrderReview from "./pages/portal/AdminOrderReview";
 
 const ScrollToTop = () => {
   useScrollTop();
@@ -74,8 +76,8 @@ function App() {
               }
             >
               <Route index element={<AdminDashboard />} />
-              <Route path="orders" element={<ProtectedRoute area="admin" roles={[SA, OM]}><Placeholder title="Orders" phase={4} /></ProtectedRoute>} />
-              <Route path="orders/:id" element={<ProtectedRoute area="admin" roles={[SA, OM]}><Placeholder title="Order review" phase={4} /></ProtectedRoute>} />
+              <Route path="orders" element={<ProtectedRoute area="admin" roles={[SA, OM]}><AdminOrders /></ProtectedRoute>} />
+              <Route path="orders/:id" element={<ProtectedRoute area="admin" roles={[SA, OM, DP]}><AdminOrderReview /></ProtectedRoute>} />
               <Route path="products" element={<ProtectedRoute area="admin" roles={[SA, CM]}><Placeholder title="Products" phase={2} /></ProtectedRoute>} />
               <Route path="products/new" element={<ProtectedRoute area="admin" roles={[SA, CM]}><Placeholder title="New product" phase={2} /></ProtectedRoute>} />
               <Route path="products/:id/edit" element={<ProtectedRoute area="admin" roles={[SA, CM]}><Placeholder title="Edit product" phase={2} /></ProtectedRoute>} />
@@ -84,7 +86,7 @@ function App() {
               <Route path="billing" element={<ProtectedRoute area="admin" roles={[SA, AC]}><Placeholder title="Billing" phase={5} /></ProtectedRoute>} />
               <Route path="invoices" element={<ProtectedRoute area="admin" roles={[SA, AC]}><Placeholder title="Invoices" phase={5} /></ProtectedRoute>} />
               <Route path="payments" element={<ProtectedRoute area="admin" roles={[SA, AC]}><Placeholder title="Payments" phase={5} /></ProtectedRoute>} />
-              <Route path="dispatch" element={<ProtectedRoute area="admin" roles={[SA, DP]}><Placeholder title="Dispatch" phase={4} /></ProtectedRoute>} />
+              <Route path="dispatch" element={<ProtectedRoute area="admin" roles={[SA, DP]}><AdminDispatch /></ProtectedRoute>} />
               <Route path="reports" element={<ProtectedRoute area="admin" roles={[SA, AC]}><Placeholder title="Reports" phase={5} /></ProtectedRoute>} />
               <Route path="settings" element={<ProtectedRoute area="admin" roles={[SA]}><Placeholder title="Settings" phase={1} /></ProtectedRoute>} />
             </Route>
