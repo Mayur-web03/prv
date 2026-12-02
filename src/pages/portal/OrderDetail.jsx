@@ -5,7 +5,7 @@ import useApi from "../../hooks/useApi";
 import { useToast } from "../../components/ui/Toast";
 import { ErrorView, Skeleton } from "../../components/ui/StateViews";
 import StatusBadge from "../../components/orders/StatusBadge";
-import { fmtDateTime } from "../../utils/format";
+import { fmtDate, fmtDateTime } from "../../utils/format";
 import { statusLabel } from "../../utils/orderStatus";
 import { unitLabel } from "../../utils/units";
 
@@ -107,6 +107,22 @@ export default function OrderDetail() {
               alt="Photo of the order list you uploaded"
             />
           </a>
+        </section>
+      )}
+
+      {order.dispatch && (
+        <section className="panel">
+          <h2>Dispatch</h2>
+          <dl className="detail-list">
+            <dt>Transporter / courier</dt>
+            <dd>{order.dispatch.transporter}</dd>
+            <dt>LR / tracking number</dt>
+            <dd>{order.dispatch.trackingNo || "—"}</dd>
+            <dt>Dispatched on</dt>
+            <dd>{fmtDate(order.dispatch.dispatchDate)}</dd>
+            <dt>Delivered</dt>
+            <dd>{order.dispatch.deliveredAt ? fmtDateTime(order.dispatch.deliveredAt) : "Not yet"}</dd>
+          </dl>
         </section>
       )}
 
