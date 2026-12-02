@@ -1,4 +1,4 @@
--- PRV portal schema. Run once in the Neon SQL Editor. Safe to re-run (IF NOT EXISTS).
+-- PRV portal schema (Base + Phase 4). Run once in the Neon SQL Editor. Safe to re-run (IF NOT EXISTS).
 -- Money columns are intentionally absent: prices, tax and credit rules are not confirmed yet.
 
 create table if not exists dealers (
@@ -72,12 +72,16 @@ create table if not exists orders (
   delivery_address      text,                 -- copied from the dealer account when submitted
   attachment_id         uuid references uploads (id),
   clarification_message text,
+  admin_note            text,                 -- internal only, never shown to dealers
+  assigned_to           uuid references users (id),
+  rejection_reason      text,                 -- also used for cancellation reasons
   created_at            timestamptz not null default now(),
   updated_at            timestamptz not null default now(),
   submitted_at          timestamptz
 );
 create index if not exists orders_dealer_idx on orders (dealer_id, updated_at desc);
 create index if not exists orders_status_idx on orders (status);
+create index if not exists orders_assigned_idx on orders (assigned_to);
 
 create table if not exists order_items (
   id           uuid primary key default gen_random_uuid(),
@@ -117,3 +121,39 @@ create table if not exists audit_logs (
   detail    jsonb,
   at        timestamptz not null default now()
 );
+
+-- Phase 4 tables: snapshots, dispatches, notifications
+
+create table if not exists order_snapshots (
+  id         bigserial primary key,
+  order_id   uuid not null references orders (id) on delete cascade,
+  kind       text not null check (kind in ('submitted', 'approved')),
+  items      jsonb not null,
+  actor_id   uuid references users (id),
+  created_at timestamptz not null default now()
+);
+create index if not exists order_snapshots_idx on order_snapshots (order_id, kind);
+
+create table if not exists dispatches (
+  id            uuid primary key default gen_random_uuid(),
+  order_id      uuid not null references orders (id) on delete cascade,
+  transporter   text not null,
+  tracking_no   text,
+  dispatch_date date not null default current_date,
+  note          text,
+  dispatched_by uuid references users (id),
+  delivered_at  timestamptz,
+  delivered_by  uuid references users (id),
+  created_at    timestamptz not null default now()
+);
+create index if not exists dispatches_order_idx on dispatches (order_id);
+
+create table if not exists notifications (
+  id         bigserial primary key,
+  dealer_id  uuid not null references dealers (id),
+  order_id   uuid references orders (id) on delete cascade,
+  message    text not null,
+  created_at timestamptz not null default now(),
+  read_at    timestamptz
+);
+create index if not exists notifications_dealer_idx on notifications (dealer_id, id desc);
