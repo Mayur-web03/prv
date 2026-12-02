@@ -4,6 +4,7 @@
 import { ApiError, checkOrigin, readBody, sendJson } from "./lib/http.js";
 import { getUser, login, logout, requireUser } from "./lib/auth.js";
 import * as orders from "./lib/orders.js";
+import * as admin from "./lib/admin.js";
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -45,6 +46,18 @@ export default async function handler(req, res) {
       if (m === "PUT") return sendJson(res, 200, await orders.updateOrder(user, r[1], body));
     }
 
+    if (m === "GET" && path === "/dealer/notifications") return sendJson(res, 200, await orders.listNotifications(user));
+    if (m === "POST" && path === "/dealer/notifications/read") return sendJson(res, 200, await orders.markNotificationsRead(user));
+
+    // ----- admin: order review, processing, dispatch -----
+    if (m === "GET" && path === "/admin/orders") return sendJson(res, 200, await admin.listAdminOrders(user, query));
+    if ((r = path.match(/^\/admin\/orders\/([^/]+)\/review$/)) && m === "PUT")
+      return sendJson(res, 200, await admin.saveReview(user, r[1], body));
+    if ((r = path.match(/^\/admin\/orders\/([^/]+)\/action$/)) && m === "POST")
+      return sendJson(res, 200, await admin.performAction(user, r[1], body));
+    if ((r = path.match(/^\/admin\/orders\/([^/]+)$/)) && m === "GET")
+      return sendJson(res, 200, await admin.getAdminOrder(user, r[1]));
+
     if ((r = path.match(/^\/(?:dealer|admin)\/uploads\/([^/]+)$/)) && m === "GET")
       return await orders.sendUpload(user, r[1], res);
 
@@ -55,4 +68,3 @@ export default async function handler(req, res) {
     return sendJson(res, 500, { message: "Something went wrong on our side. Please try again shortly." });
   }
 }
-
