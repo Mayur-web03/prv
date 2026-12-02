@@ -1,7 +1,12 @@
 import { Link } from "react-router-dom";
+import { api } from "../../api/client";
 import useApi from "../../hooks/useApi";
 import { useAuth } from "../../auth/AuthContext";
-import { ErrorView, Skeleton } from "../../components/ui/StateViews";
+import { ROLES } from "../../auth/roles";
+import { useToast } from "../../components/ui/Toast";
+import { EmptyView, ErrorView, Skeleton } from "../../components/ui/StateViews";
+import StatusBadge from "../../components/orders/StatusBadge";
+import { fmtDateTime } from "../../utils/format";
 
 const money = (paise) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format((paise || 0) / 100);
@@ -16,6 +21,50 @@ function Cards({ items }) {
         </div>
       ))}
     </div>
+  );
+}
+
+// Latest updates from PRV about the dealer's orders.
+function Notifications() {
+  const toast = useToast();
+  const { data, error, loading, retry } = useApi("/dealer/notifications");
+  const list = data?.notifications || [];
+
+  const markRead = async () => {
+    try {
+      await api.post("/dealer/notifications/read");
+      retry();
+    } catch (e) {
+      toast(e.message, "error");
+    }
+  };
+
+  return (
+    <section className="panel" aria-labelledby="notif-h">
+      <div className="page-head tight">
+        <h2 id="notif-h">
+          Recent updates {data?.unread > 0 && <span className="badge">{data.unread} new</span>}
+        </h2>
+        {data?.unread > 0 && (
+          <button type="button" className="btn btn-outline btn-sm" onClick={markRead}>
+            Mark all as read
+          </button>
+        )}
+      </div>
+      {loading && !data && <Skeleton lines={3} />}
+      {error && <ErrorView message={error} onRetry={retry} />}
+      {!loading && !error && list.length === 0 && <p className="muted">No updates yet. Order progress shows up here.</p>}
+      {list.length > 0 && (
+        <ul className="notif-list">
+          {list.map((n) => (
+            <li key={n.id} className={n.read ? "" : "is-new"}>
+              <Link to={`/dealer-portal/orders/${n.orderId}`}>{n.message}</Link>
+              <small className="muted">{fmtDateTime(n.createdAt)}</small>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -45,12 +94,72 @@ export function DealerDashboard() {
           ]}
         />
       )}
+      <Notifications />
     </>
   );
 }
 
+// A short list of the orders that need attention, for the admin dashboard.
+function QueuePreview({ status, title, to }) {
+  const { data, error, loading, retry } = useApi(`/admin/orders?status=${status}`);
+  const rows = (data?.orders || []).slice(0, 6);
+  return (
+    <section className="panel">
+      <div className="page-head tight">
+        <h2>{title}</h2>
+        <Link to={to} className="btn btn-outline btn-sm">
+          View all
+        </Link>
+      </div>
+      {loading && !data && <Skeleton lines={3} />}
+      {error && <ErrorView message={error} onRetry={retry} />}
+      {!loading && !error && rows.length === 0 && <EmptyView title="All clear" text="Nothing waiting here." />}
+      {rows.length > 0 && (
+        <div className="table-scroll">
+          <table className="lines-table data-table">
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Dealer</th>
+                <th>Submitted</th>
+                <th>Items</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((o) => (
+                <tr key={o.id}>
+                  <td data-label="Reference">
+                    <strong>{o.reference}</strong>
+                  </td>
+                  <td data-label="Dealer">{o.dealer}</td>
+                  <td data-label="Submitted">{fmtDateTime(o.submittedAt)}</td>
+                  <td data-label="Items">{o.itemCount}</td>
+                  <td data-label="Status">
+                    <StatusBadge status={o.status} />
+                  </td>
+                  <td data-label="Action">
+                    <Link className="btn btn-outline btn-sm" to={`/admin/orders/${o.id}`}>
+                      Open
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function AdminDashboard() {
+  const { user } = useAuth();
   const { data, error, loading, retry } = useApi("/admin/summary");
+  const reviewer = [ROLES.SUPER_ADMIN, ROLES.ORDER_MANAGER].includes(user.role);
+  const dispatcher = [ROLES.SUPER_ADMIN, ROLES.DISPATCH].includes(user.role);
+
   return (
     <>
       <div className="page-head">
@@ -72,6 +181,8 @@ export function AdminDashboard() {
           ]}
         />
       )}
+      {reviewer && <QueuePreview status="pending_approval" title="Approval queue" to="/admin/orders" />}
+      {dispatcher && <QueuePreview status="ready_for_dispatch" title="Dispatch queue" to="/admin/dispatch" />}
     </>
   );
 }
@@ -89,4 +200,3 @@ export function Placeholder({ title, phase }) {
     </>
   );
 }
-
