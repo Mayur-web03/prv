@@ -1,6 +1,8 @@
-# PRV Bath Fittings: Dealer Ordering & Operations Platform ![CI](https://github.com/Mayur-web03/prv/actions/workflows/ci.yml/badge.svg)
+# PRV Bath Fittings: Dealer Ordering & Operations Platform
 
-Live demo: https://prv-app.vercel.app
+![CI](https://github.com/Mayur-web03/prv/actions/workflows/ci.yml/badge.svg)
+
+**Live demo:** https://prv-app.vercel.app
 
 A business platform for a bath-fittings manufacturer: public product pages,
 dealer ordering workflows and internal operations.
