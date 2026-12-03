@@ -5,6 +5,8 @@ Live demo: https://prv-app.vercel.app
 A business platform for a bath-fittings manufacturer: public product pages,
 dealer ordering workflows and internal operations.
 
+![CI](https://github.com/Mayur-web03/prv/actions/workflows/ci.yml/badge.svg)
+
 ## Features
 - Public product catalogue
 - Dealer ordering via typed input, voice input and image capture
