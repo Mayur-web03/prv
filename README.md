@@ -1,16 +1,47 @@
-# React + Vite
+# PRV Bath Fittings: Dealer Ordering & Operations Platform
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Live demo: https://prv-app.vercel.app
 
-Currently, two official plugins are available:
+A business platform for a bath-fittings manufacturer: public product pages,
+dealer ordering workflows and internal operations.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Features
+- Public product catalogue
+- Dealer ordering via typed input, voice input and image capture
+- OCR (Google Cloud Vision) extracts order lines from images; editable before submit
+- Role-based access (dealer, staff, admin)
+- Order lifecycle: created -> reviewed -> approved -> clarification -> dispatched -> delivered
+- Audit history for every order status change
 
-## React Compiler
+## Tech stack
+React, Vite, Node.js, Neon PostgreSQL, Google Cloud Vision, Vercel
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Project structure
+- `src/`: React frontend
+- `api/`: backend API routes
+- `db/`: schema and migrations
+- `shared/`: code shared between frontend and backend
 
-## Expanding the ESLint configuration
+## Getting started
+1. Clone: `git clone https://github.com/Mayur-web03/prv.git`
+2. Install: `npm install`
+3. Copy `.env.example` to `.env` and fill in values
+4. Run: `npm run dev`
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Environment variables
+| Name | Purpose |
+|------|---------|
+| DATABASE_URL | Neon PostgreSQL connection string |
+| GOOGLE_APPLICATION_CREDENTIALS | Google Cloud Vision credentials |
+| JWT_SECRET | Auth token signing |
+
+(Adjust to your real variable names. Never commit real secrets.)
+
+## Testing
+`npm test` runs the API checks (authentication, permissions, order workflows).
+
+## Roles and permissions
+Describe what dealer, staff and admin can each do.
+
+## Order lifecycle
+Short description or diagram of status transitions.
