@@ -1,5 +1,5 @@
 import { Navigate, useLocation } from "react-router-dom";
-import { useAuth } from "./AuthContext";
+import { useAuth } from "./useAuth";
 import { isAdminRole } from "./roles";
 import { LoadingView, PermissionDenied } from "../components/ui/StateViews";
 

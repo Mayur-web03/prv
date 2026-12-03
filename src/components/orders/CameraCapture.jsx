@@ -12,7 +12,6 @@ export default function CameraCapture({ open, onClose, onCapture, onFallback }) 
   const stopStream = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
-    setReady(false);
   }, []);
 
   useEffect(() => {
@@ -25,11 +24,14 @@ export default function CameraCapture({ open, onClose, onCapture, onFallback }) 
   useEffect(() => {
     if (!open) return undefined;
     let cancelled = false;
-    setError("");
 
     (async () => {
+      if (!cancelled) {
+        setError("");
+        setReady(false);
+      }
       if (!navigator.mediaDevices?.getUserMedia) {
-        setError("Live camera isn't available in this browser.");
+        if (!cancelled) setError("Live camera isn't available in this browser.");
         return;
       }
       try {
@@ -43,8 +45,10 @@ export default function CameraCapture({ open, onClose, onCapture, onFallback }) 
         }
         streamRef.current = stream;
         const v = videoRef.current;
-        v.srcObject = stream;
-        await v.play();
+        if (v) {
+          v.srcObject = stream;
+          await v.play();
+        }
         if (!cancelled) setReady(true);
       } catch (e) {
         if (cancelled) return;
@@ -63,6 +67,12 @@ export default function CameraCapture({ open, onClose, onCapture, onFallback }) 
       stopStream();
     };
   }, [open, stopStream]);
+
+  const handleClose = () => {
+    setReady(false);
+    setError("");
+    onClose?.();
+  };
 
   const snap = () => {
     const v = videoRef.current;
@@ -83,7 +93,7 @@ export default function CameraCapture({ open, onClose, onCapture, onFallback }) 
   };
 
   return (
-    <dialog ref={dialogRef} className="confirm-dialog camera-dialog" onClose={onClose} aria-labelledby="cam-title">
+    <dialog ref={dialogRef} className="confirm-dialog camera-dialog" onClose={handleClose} aria-labelledby="cam-title">
       <h2 id="cam-title">Take a photo of your order list</h2>
       {error ? (
         <div className="form-error" role="alert">
@@ -97,7 +107,7 @@ export default function CameraCapture({ open, onClose, onCapture, onFallback }) 
       )}
       <p className="muted small">Hold the list flat, make sure it is well lit, then press Capture.</p>
       <div className="btn-row">
-        <button type="button" className="btn btn-outline" onClick={onClose}>
+        <button type="button" className="btn btn-outline" onClick={handleClose}>
           Cancel
         </button>
         {error && onFallback && (
@@ -112,4 +122,3 @@ export default function CameraCapture({ open, onClose, onCapture, onFallback }) 
     </dialog>
   );
 }
-

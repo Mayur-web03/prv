@@ -11,7 +11,10 @@ const USERS = [
 
 const KEY = "prv_mock_session";
 const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
-const publicUser = ({ password: _password, ...u }) => u;
+const publicUser = ({ password, ...u }) => {
+  void password;
+  return u;
+};
 
 const getSession = () => {
   try {

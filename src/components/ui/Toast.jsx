@@ -1,8 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { ToastContext } from "./useToast";
 
-export { useToast } from "./useToast";
-
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const idRef = useRef(0);

@@ -1,9 +1,9 @@
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import useApi from "../../hooks/useApi";
-import { useAuth } from "../../auth/AuthContext";
+import { useAuth } from "../../auth/useAuth";
 import { ROLES } from "../../auth/roles";
-import { useToast } from "../../components/ui/Toast";
+import { useToast } from "../../components/ui/useToast";
 import { EmptyView, ErrorView, Skeleton } from "../../components/ui/StateViews";
 import StatusBadge from "../../components/orders/StatusBadge";
 import { fmtDateTime } from "../../utils/format";

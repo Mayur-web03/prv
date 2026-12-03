@@ -1,7 +1,7 @@
 import useReveal from "../../hooks/useReveal";
 
 export default function Reveal({
-  as: Tag = "div",
+  as: asProp = "div",
   delay = 0,
   className = "",
   style,
@@ -9,15 +9,16 @@ export default function Reveal({
   ...rest
 }) {
   const ref = useReveal();
+  const Element = asProp;
 
   return (
-    <Tag
+    <Element
       ref={ref}
       className={`reveal ${className}`.trim()}
       style={{ "--reveal-delay": `${delay}ms`, ...style }}
       {...rest}
     >
       {children}
-    </Tag>
+    </Element>
   );
 }

@@ -4,21 +4,27 @@ import { api } from "../api/client";
 // GET helper exposing loading / error / data / retry.
 export default function useApi(path) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
+  const [tick, setTick] = useState(0);
 
-  const load = useCallback(() => {
-    let alive = true;
+  const retry = useCallback(() => {
     setState((s) => ({ ...s, loading: true, error: null }));
+    setTick((t) => t + 1);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
     api
       .get(path)
-      .then((data) => alive && setState({ data, error: null, loading: false }))
-      .catch((e) => alive && setState({ data: null, error: e.message, loading: false }));
+      .then((data) => {
+        if (alive) setState({ data, error: null, loading: false });
+      })
+      .catch((e) => {
+        if (alive) setState({ data: null, error: e.message, loading: false });
+      });
     return () => {
       alive = false;
     };
-  }, [path]);
+  }, [path, tick]);
 
-  useEffect(() => load(), [load]);
-
-  return { ...state, retry: load };
+  return { ...state, retry };
 }
-

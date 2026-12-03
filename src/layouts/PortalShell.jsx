@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth } from "../auth/useAuth";
 import { ROLE_LABELS } from "../auth/roles";
 
 export default function PortalShell({ title, nav, loginPath }) {
@@ -8,11 +8,17 @@ export default function PortalShell({ title, nav, loginPath }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const [trackedPath, setTrackedPath] = useState(location.pathname);
 
-  // Close drawer on navigation and on Escape.
-  useEffect(() => setOpen(false), [location.pathname]);
+  if (trackedPath !== location.pathname) {
+    setTrackedPath(location.pathname);
+    if (open) setOpen(false);
+  }
+
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && setOpen(false);
+    const onKey = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
@@ -37,12 +43,18 @@ export default function PortalShell({ title, nav, loginPath }) {
         </div>
         <nav>
           {items.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `portal-link ${isActive ? "active" : ""}`}>
+            <NavLink
+              key={n.to}
+              to={n.to}
+              end={n.end}
+              onClick={() => setOpen(false)}
+              className={({ isActive }) => `portal-link ${isActive ? "active" : ""}`}
+            >
               {n.label}
             </NavLink>
           ))}
         </nav>
-        <NavLink to="/" className="portal-link portal-back">
+        <NavLink to="/" onClick={() => setOpen(false)} className="portal-link portal-back">
           ← Public website
         </NavLink>
       </aside>
@@ -78,4 +90,3 @@ export default function PortalShell({ title, nav, loginPath }) {
     </div>
   );
 }
-

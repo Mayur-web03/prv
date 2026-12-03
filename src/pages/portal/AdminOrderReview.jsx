@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { API_BASE, api } from "../../api/client";
 import useApi from "../../hooks/useApi";
-import { useToast } from "../../components/ui/Toast";
+import { useToast } from "../../components/ui/useToast";
 import { ErrorView, Skeleton } from "../../components/ui/StateViews";
 import StatusBadge from "../../components/orders/StatusBadge";
 import products from "../../data/product";
