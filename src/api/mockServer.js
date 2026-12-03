@@ -1,4 +1,4 @@
-// DEV-ONLY mock backend. Replace with a real server before any real data.
+// DEV-ONLY mock backend.
 import { ApiError } from "./client.js";
 import { handleOrders, readOrders } from "./mockOrders.js";
 
@@ -11,7 +11,7 @@ const USERS = [
 
 const KEY = "prv_mock_session";
 const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
-const publicUser = ({ password, ...u }) => u;
+const publicUser = ({ password: _password, ...u }) => u;
 
 const getSession = () => {
   try {
