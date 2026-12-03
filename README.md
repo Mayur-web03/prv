@@ -21,6 +21,7 @@ React, Vite, Node.js, Neon PostgreSQL, Google Cloud Vision, Vercel
 - `api/`: backend API routes
 - `db/`: schema and migrations
 - `shared/`: code shared between frontend and backend
+- `tests/`: API and contract test suite (`api.test.mjs`)
 
 ## Getting started
 1. Clone: `git clone https://github.com/Mayur-web03/prv.git`
@@ -35,13 +36,12 @@ React, Vite, Node.js, Neon PostgreSQL, Google Cloud Vision, Vercel
 | GOOGLE_APPLICATION_CREDENTIALS | Google Cloud Vision credentials |
 | JWT_SECRET | Auth token signing |
 
-(Adjust to your real variable names. Never commit real secrets.)
+*(Adjust to your real variable names. Never commit real secrets.)*
 
 ## Testing
-`npm test` runs the API checks (authentication, permissions, order workflows).
+Run linting, the 110 API & contract checks, and the production build:
 
-## Roles and permissions
-Describe what dealer, staff and admin can each do.
-
-## Order lifecycle
-Short description or diagram of status transitions.
+```bash
+npm run lint
+npm test
+npm run build
