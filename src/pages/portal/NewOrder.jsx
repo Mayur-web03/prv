@@ -7,7 +7,7 @@ import { ErrorView, LoadingView } from "../../components/ui/StateViews";
 import OrderLinesTable from "../../components/orders/OrderLinesTable";
 import CameraCapture from "../../components/orders/CameraCapture";
 import useSpeechRecognition from "../../hooks/useSpeechRecognition";
-import { formatDictation, newRow, parseOrderText } from "../../utils/parseOrderText";
+import { formatDictation, parseOrderText } from "../../utils/parseOrderText";
 import { cleanOcrText, prepareImage } from "../../utils/image";
 import { normUnit, unitLabel } from "../../utils/units";
 import { validateLines } from "../../utils/validateOrder";
