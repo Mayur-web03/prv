@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import "./ProductCard.css";
 
 const ProductCard = ({ product, priority = false }) => {
@@ -6,14 +7,17 @@ const ProductCard = ({ product, priority = false }) => {
       <div className="product-media frame motion-media">
         <img
           src={product.image}
-          alt={product.name}
+          alt={product.imageAlt || product.name}
+          style={product.imageStyle}
           loading={priority ? "eager" : "lazy"}
           decoding="async"
         />
       </div>
 
       <div className="product-info">
-        <h2 className="product-name">{product.name}</h2>
+        <h2 className="product-name">
+          {product.slug ? <Link to={`/product/${product.slug}`}>{product.name}</Link> : product.name}
+        </h2>
         {product.price && <p className="product-price">{product.price}</p>}
       </div>
     </article>

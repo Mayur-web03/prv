@@ -1,5 +1,5 @@
 import { Link, useParams } from "react-router-dom";
-import products from "../data/product";
+import useProducts from "../hooks/useProducts";
 import "./ProductDetail.css";
 
 function slugify(text) {
@@ -13,9 +13,21 @@ function slugify(text) {
 function ProductDetail() {
   const { slug } = useParams();
 
-  const product = products.find(
-    (item) => slugify(item.name) === slug
-  );
+  const { products, loading } = useProducts();
+  // Match the stable slug first; the name-based match keeps old links working.
+  const product =
+    products.find((item) => item.slug === slug) ||
+    products.find((item) => slugify(item.name) === slug);
+
+  if (loading) {
+    return (
+      <section className="product-detail">
+        <div className="product-detail__container">
+          <p role="status">Loading…</p>
+        </div>
+      </section>
+    );
+  }
 
   if (!product) {
     return (
@@ -46,7 +58,8 @@ function ProductDetail() {
           <div className="product-detail__image-wrap">
             <img
               src={product.image}
-              alt={product.name}
+              alt={product.imageAlt || product.name}
+              style={product.imageStyle}
               className="product-detail__image"
             />
           </div>
@@ -58,15 +71,23 @@ function ProductDetail() {
 
             <h1>{product.name}</h1>
 
-            <p className="product-detail__price">
-              {product.price}
-            </p>
+            {product.price && <p className="product-detail__price">{product.price}</p>}
 
             <p className="product-detail__description">
-              Explore quality and reliable products from PRV Bath Fittings.
-              Contact our team for product specifications, availability,
-              dealer pricing and further details.
+              {product.description ||
+                "Explore quality and reliable products from PRV Bath Fittings. Contact our team for product specifications, availability, dealer pricing and further details."}
             </p>
+
+            {product.specs.length > 0 && (
+              <dl className="product-detail__specs">
+                {product.specs.map((s) => (
+                  <div key={s.label}>
+                    <dt>{s.label}</dt>
+                    <dd>{s.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
 
             <div className="product-detail__actions">
               <Link
