@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/api/:path((?!enquiries$|dealer-applications$).*)", "destination": "/api?__path=:path" },
+    { "source": "/((?!api/|@|src/|shared/|node_modules/|.*\\..*).*)", "destination": "/index.html" }
+  ]
+}
