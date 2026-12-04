@@ -66,9 +66,7 @@ export default function LoginPage({ area }) {
         </p>
 
         {import.meta.env.VITE_USE_MOCK !== "false" && (
-          <p className="muted small">
-            Dev logins: dealer@prv.test / dealer123 · admin@prv.test / admin123
-          </p>
+          
         )}
       </form>
     </main>
