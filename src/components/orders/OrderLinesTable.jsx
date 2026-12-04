@@ -1,10 +1,8 @@
 import { useEffect, useRef } from "react";
-import products from "../../data/product";
+import useProducts from "../../hooks/useProducts";
 import { newRow } from "../../utils/parseOrderText";
 import { UNITS, normUnit } from "../../utils/units";
 import { findDuplicates, normName } from "../../utils/validateOrder";
-
-const productNames = [...new Set(products.map((p) => p.name))];
 
 function lineState(r) {
   if (r.confirmed) return { cls: "ok", text: "✓ Confirmed" };
@@ -13,6 +11,8 @@ function lineState(r) {
 }
 
 export default function OrderLinesTable({ rows, onChange }) {
+  const { products } = useProducts();
+  const productNames = [...new Set(products.map((p) => p.name))];
   const focusNew = useRef(false);
   const bodyRef = useRef(null);
   const dupes = findDuplicates(rows);

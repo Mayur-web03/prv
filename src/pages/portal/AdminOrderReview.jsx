@@ -5,13 +5,12 @@ import useApi from "../../hooks/useApi";
 import { useToast } from "../../components/ui/useToast";
 import { ErrorView, Skeleton } from "../../components/ui/StateViews";
 import StatusBadge from "../../components/orders/StatusBadge";
-import products from "../../data/product";
+import useProducts from "../../hooks/useProducts";
 import { newRow } from "../../utils/parseOrderText";
 import { UNITS, normUnit, unitLabel } from "../../utils/units";
 import { fmtDate, fmtDateTime } from "../../utils/format";
 import { statusLabel } from "../../utils/orderStatus";
 
-const productNames = [...new Set(products.map((p) => p.name))];
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const INPUT_LABEL = { typed: "Typed", image: "Photo", mixed: "Typed + photo" };
 
@@ -25,6 +24,8 @@ const CONFIRM_TEXT = {
 export default function AdminOrderReview() {
   const { id } = useParams();
   const toast = useToast();
+  const { products } = useProducts();
+  const productNames = [...new Set(products.map((p) => p.name))];
   const { data, error, loading, retry } = useApi(`/admin/orders/${id}`);
   const order = data?.order;
 
