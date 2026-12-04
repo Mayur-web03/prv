@@ -157,3 +157,43 @@ create table if not exists notifications (
   read_at    timestamptz
 );
 create index if not exists notifications_dealer_idx on notifications (dealer_id, id desc);
+
+-- Phase 2: products + product images. Run once in the Neon SQL Editor. Safe to re-run.
+
+create table if not exists product_images (
+  id          uuid primary key default gen_random_uuid(),
+  mime        text not null check (mime in ('image/jpeg', 'image/png', 'image/webp')),
+  data_b64    text not null,
+  uploaded_by uuid references users (id),
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists products (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null,
+  slug        text not null unique,
+  sku         text,
+  category    text not null,
+  description text,
+  specs       jsonb not null default '[]'::jsonb,   -- [{ "label": "...", "value": "..." }]
+  unit        text not null default 'pcs' check (unit in ('carton', 'pcs', 'wholesale pack')),
+  price_text  text,                                  -- shown publicly only if staff typed it
+  image_id    uuid references product_images (id),
+  image_alt   text,
+  focal_x     smallint not null default 50 check (focal_x between 0 and 100),
+  focal_y     smallint not null default 50 check (focal_y between 0 and 100),
+  active      boolean not null default true,
+  created_by  uuid references users (id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create unique index if not exists products_sku_uniq on products (lower(sku)) where sku is not null;
+create index if not exists products_category_idx on products (category, active);
+
+-- Starter data = the four products already on the website (images stay as bundled files until staff upload new ones).
+insert into products (name, slug, category, price_text, unit) values
+  ('PRV Wall Mixer',      'prv-wall-mixer',      'bath-fittings', '₹4,999', 'pcs'),
+  ('PRV Basin Tap',       'prv-basin-tap',       'bath-fittings', '₹3,499', 'pcs'),
+  ('PRV Concealed Mixer', 'prv-concealed-mixer', 'mixers',        '₹6,999', 'pcs'),
+  ('PRV Cutting Wheel',   'prv-cutting-wheel',   'crafts',        '₹1,299', 'pcs')
+on conflict (slug) do nothing;
