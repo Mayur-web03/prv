@@ -5,7 +5,7 @@ import { ApiError } from "./http.js";
 
 const COOKIE = "prv_session";
 const SESSION_DAYS = 7;
-const sha = (t) => crypto.createHash("sha256").update(t).digest("hex");
+const sha = (t) => crypto.createHash("sha256").update(String(t)).digest("hex");
 // Compared against when the email doesn't exist, so response time doesn't reveal valid emails.
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12);
 
@@ -34,6 +34,37 @@ function setCookie(req, res, value, maxAge) {
   );
 }
 
+async function sendOtpEmail(toEmail, otp) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.MAIL_FROM || "PRV Portal <onboarding@resend.dev>";
+
+  if (!apiKey) {
+    console.warn("RESEND_API_KEY not set. Cannot send OTP email to:", toEmail);
+    throw new ApiError(500, "Email service is not configured.");
+  }
+
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from,
+      to: [toEmail],
+      subject: "Your 4-digit password reset OTP",
+      text: `Your 4-digit OTP to reset your password is ${otp}. It is valid for 15 minutes.`,
+      html: `<p>Your 4-digit OTP to reset your password is <strong>${otp}</strong>.</p><p>It is valid for 15 minutes.</p>`,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    console.error("Failed to send OTP email:", res.status, errText);
+    throw new ApiError(502, "Could not send OTP email. Please try again.");
+  }
+}
+
 export async function login(req, res, body) {
   const sql = getSql();
   const email = String(body.email || "").trim().toLowerCase();
@@ -45,7 +76,7 @@ export async function login(req, res, body) {
   // Throttle: 5 wrong passwords per email or 20 per IP in 15 minutes.
   const [byEmail] = await sql`
     select count(*)::int as n from login_attempts
-    where ok = false and email = ${email} and at > now() - interval '15 minutes'`;
+    where ok = false and lower(trim(email)) = ${email} and at > now() - interval '15 minutes'`;
   const [byIp] = await sql`
     select count(*)::int as n from login_attempts
     where ok = false and ip = ${ip} and at > now() - interval '15 minutes'`;
@@ -56,7 +87,7 @@ export async function login(req, res, body) {
   const rows = await sql`
     select u.*, d.company, d.status as dealer_status
     from users u left join dealers d on d.id = u.dealer_id
-    where u.email = ${email}`;
+    where lower(trim(u.email)) = ${email}`;
   const u = rows[0];
   const ok = await bcrypt.compare(password, u ? u.password_hash : DUMMY_HASH);
   if (!u || !ok || !u.active) {
@@ -73,7 +104,7 @@ export async function login(req, res, body) {
 
   const token = crypto.randomBytes(32).toString("hex");
   await sql.transaction([
-    sql`delete from login_attempts where email = ${email} and ok = false`,
+    sql`delete from login_attempts where lower(trim(email)) = ${email} and ok = false`,
     sql`delete from login_attempts where at < now() - interval '2 days'`,
     sql`delete from sessions where expires_at < now()`,
     sql`insert into sessions (id, user_id, expires_at)
@@ -108,3 +139,82 @@ export async function requireUser(req) {
   return user;
 }
 
+export async function requestPasswordReset(body) {
+  const sql = getSql();
+  const email = String(body?.email || "").trim().toLowerCase();
+  if (!email) throw new ApiError(422, "Enter your email address.");
+
+  const rows = await sql`
+    select id, email, active
+    from users
+    where lower(trim(email)) = ${email}`;
+  const u = rows[0];
+
+  if (!u || !u.active) {
+    return { ok: true, message: "If that account exists, a 4-digit OTP has been sent to your email." };
+  }
+
+  const [recent] = await sql`
+    select count(*)::int as n from password_resets
+    where user_id = ${u.id} and created_at > now() - interval '24 hours'`;
+  if (recent.n >= 5) {
+    return { ok: true, message: "If that account exists, a 4-digit OTP has been sent to your email." };
+  }
+
+  const otp = String(crypto.randomInt(1000, 10000));
+  const tokenHash = sha(otp);
+
+  await sql.transaction([
+    sql`update password_resets set used_at = now() where user_id = ${u.id} and used_at is null`,
+    sql`insert into password_resets (user_id, token_hash, expires_at)
+        values (${u.id}, ${tokenHash}, now() + interval '15 minutes')`,
+  ]);
+
+  await sendOtpEmail(u.email, otp);
+
+  return {
+    ok: true,
+    message: "A 4-digit OTP has been sent to your email (valid for 15 minutes).",
+  };
+}
+
+export async function resetPassword(req, res, body) {
+  const sql = getSql();
+  const otp = String(body?.token ?? body?.otp ?? "").trim();
+  const newPassword = String(body?.password || "");
+
+  if (!/^\d{4}$/.test(otp) || !newPassword) {
+    throw new ApiError(422, "Enter the 4-digit OTP and a new password.");
+  }
+  if (newPassword.length < 8) {
+    throw new ApiError(422, "Password must be at least 8 characters.");
+  }
+
+  const email = String(body?.email || "").trim().toLowerCase();
+  if (!email) throw new ApiError(422, "Enter your email address.");
+
+  // Counts the attempt and fetches the code in one step
+  const rows = await sql`
+    update password_resets pr set attempts = pr.attempts + 1
+    from users u
+    where u.id = pr.user_id and u.active = true
+      and lower(trim(u.email)) = ${email}
+      and pr.used_at is null and pr.expires_at > now()
+      and pr.attempts < 5
+    returning pr.id, pr.user_id, pr.token_hash, u.email`;
+  const rec = rows.find((r) => r.token_hash === sha(otp));
+  if (!rec) throw new ApiError(400, "OTP is invalid or expired.");
+
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  const cleanEmail = String(rec.email || "").trim().toLowerCase();
+
+  await sql.transaction([
+    sql`update users set password_hash = ${passwordHash} where id = ${rec.user_id}`,
+    sql`update password_resets set used_at = now() where id = ${rec.id}`,
+    sql`delete from sessions where user_id = ${rec.user_id}`,
+    sql`delete from login_attempts where ok = false and lower(trim(email)) = ${cleanEmail}`,
+  ]);
+
+  setCookie(req, res, "", 0);
+  return { ok: true, message: "Password updated. You can sign in now." };
+}
