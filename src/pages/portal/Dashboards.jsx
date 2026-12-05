@@ -24,7 +24,7 @@ function Cards({ items }) {
   );
 }
 
-// Latest updates from PRV about the dealer's orders.
+// Latest updates from PRV about the dealer's orders and payments.
 function Notifications() {
   const toast = useToast();
   const { data, error, loading, retry } = useApi("/dealer/notifications");
@@ -37,6 +37,13 @@ function Notifications() {
     } catch (e) {
       toast(e.message, "error");
     }
+  };
+
+  const notifTarget = (n) => {
+    if (n.kind === "payment") {
+      return n.invoiceId ? `/dealer-portal/invoices/${n.invoiceId}` : "/dealer-portal/billing";
+    }
+    return `/dealer-portal/orders/${n.orderId}`;
   };
 
   return (
@@ -58,7 +65,7 @@ function Notifications() {
         <ul className="notif-list">
           {list.map((n) => (
             <li key={n.id} className={n.read ? "" : "is-new"}>
-              <Link to={`/dealer-portal/orders/${n.orderId}`}>{n.message}</Link>
+              <Link to={notifTarget(n)}>{n.message}</Link>
               <small className="muted">{fmtDateTime(n.createdAt)}</small>
             </li>
           ))}
