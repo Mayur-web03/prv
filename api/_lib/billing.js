@@ -30,6 +30,7 @@ const shape = (r) => {
     dueDate: r.due_date,
     status: r.status,
     overdue: !!r.overdue,
+    hasFile: !!r.has_file,
     note: r.note || "",
   };
 };
@@ -46,6 +47,7 @@ export async function adminList(user, query) {
            to_char(i.due_date, 'YYYY-MM-DD') as due_date,
            (i.status = 'open' and i.amount_paise > i.paid_paise
               and i.due_date < (now() at time zone 'Asia/Kolkata')::date) as overdue,
+           (i.file_id is not null) as has_file,
            d.company, o.reference as order_ref
     from invoices i
     join dealers d on d.id = i.dealer_id
@@ -97,6 +99,13 @@ export async function create(user, body) {
   if (dueDate && dueDate < invoiceDate) errors.dueDate = "Due date cannot be before the invoice date.";
   if (Object.keys(errors).length) throw new ApiError(422, "Please fix the highlighted fields.", errors);
 
+  const invoiceNo = str(body.invoiceNo, 40).trim().replace(/\s+/g, " ") || null;
+  let fileId = null;
+  if (body.fileId) {
+    assertId(body.fileId);
+    fileId = body.fileId;
+  }
+
   assertId(dealerId);
   const sql = getSql();
   const [dealer] = await sql`select id, credit_days from dealers where id = ${dealerId}::uuid`;
@@ -118,15 +127,23 @@ export async function create(user, body) {
   const id = crypto.randomUUID();
   const paise = Math.round(rupees * 100);
   const note = str(body.note, 500).trim() || null;
-  await sql.transaction([
-    sql`insert into invoices (id, dealer_id, order_id, amount_paise, invoice_date, due_date, note, created_by)
-        values (${id}::uuid, ${dealerId}::uuid, ${orderId}::uuid, ${paise}, ${invoiceDate}::date,
-                coalesce(${dueDate}::date, ${invoiceDate}::date + ${dealer.credit_days ?? 0}::int),
-                ${note}, ${user.id}::uuid)`,
-    sql`insert into audit_logs (actor_id, action, entity, entity_id, detail)
-        values (${user.id}::uuid, 'invoice.create', 'invoice', ${id},
-                ${JSON.stringify({ dealerId, amountPaise: paise })}::jsonb)`,
-  ]);
+  try {
+    await sql.transaction([
+      sql`insert into invoices (id, invoice_no, dealer_id, order_id, amount_paise, invoice_date, due_date, note, created_by, file_id)
+          values (${id}::uuid,
+                  coalesce(${invoiceNo}::text, 'INV-' || lpad(nextval('invoice_seq')::text, 6, '0')),
+                  ${dealerId}::uuid, ${orderId}::uuid, ${paise}, ${invoiceDate}::date,
+                  coalesce(${dueDate}::date, ${invoiceDate}::date + ${dealer.credit_days ?? 0}::int),
+                  ${note}, ${user.id}::uuid, ${fileId}::uuid)`,
+      sql`insert into audit_logs (actor_id, action, entity, entity_id, detail)
+          values (${user.id}::uuid, 'invoice.create', 'invoice', ${id},
+                  ${JSON.stringify({ dealerId, amountPaise: paise, invoiceNo })}::jsonb)`,
+    ]);
+  } catch (e) {
+    if (e?.code === "23505") throw new ApiError(409, "This bill number already exists.", { invoiceNo: "Bill number already exists." });
+    if (e?.code === "23503") throw new ApiError(422, "The attached PDF could not be found. Please upload it again.");
+    throw e;
+  }
   return { id };
 }
 
@@ -155,6 +172,7 @@ const dealerSelect = (sql, dealerId, id) => sql`
          to_char(i.due_date, 'YYYY-MM-DD') as due_date,
          (i.status = 'open' and i.amount_paise > i.paid_paise
             and i.due_date < (now() at time zone 'Asia/Kolkata')::date) as overdue,
+         (i.file_id is not null) as has_file,
          d.company, o.reference as order_ref
   from invoices i
   join dealers d on d.id = i.dealer_id
