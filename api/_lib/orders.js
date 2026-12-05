@@ -345,19 +345,24 @@ export async function sendUpload(user, id, res) {
 
 // ---------- dashboard summaries (real counts) ----------
 
-
 export async function dealerSummary(user) {
   requireDealer(user);
-  const [s] = await getSql()`
+  const sql = getSql();
+  const [s] = await sql`
     select
       count(*) filter (where status = 'pending_approval')::int as pending_approval,
       count(*) filter (where status = 'processing')::int as processing,
       count(*) filter (where status = 'dispatched')::int as dispatched,
       count(*) filter (where submitted_at >= (date_trunc('month', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata'))::int as orders_this_month
     from orders where dealer_id = ${user.dealerId}::uuid`;
+  const [b] = await sql`
+    select coalesce(sum(amount_paise - paid_paise), 0) as outstanding,
+           to_char(min(due_date), 'YYYY-MM-DD') as next_due
+    from invoices
+    where dealer_id = ${user.dealerId}::uuid and status = 'open' and amount_paise > paid_paise`;
   return {
-    outstanding: 0, // real value arrives with billing
-    nextDueDate: null,
+    outstanding: Number(b.outstanding),
+    nextDueDate: b.next_due,
     ordersThisMonth: s.orders_this_month,
     pendingApproval: s.pending_approval,
     processing: s.processing,
@@ -378,6 +383,10 @@ export async function adminSummary(user) {
       count(*) filter (where status = 'dispatched'
         and updated_at >= (date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata'))::int as dispatched_today
     from orders`;
+  const [od] = await getSql()`
+    select count(*)::int as n from invoices
+    where status = 'open' and amount_paise > paid_paise
+      and due_date < (now() at time zone 'Asia/Kolkata')::date`;
   return {
     newToday: s.new_today,
     pendingApproval: s.pending_approval,
@@ -386,7 +395,7 @@ export async function adminSummary(user) {
     processing: s.processing,
     readyForDispatch: s.ready_for_dispatch,
     dispatchedToday: s.dispatched_today,
-    overdueInvoices: 0, // real value arrives with billing
+    overdueInvoices: od.n,
   };
 }
 
