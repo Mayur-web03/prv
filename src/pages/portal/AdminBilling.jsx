@@ -60,11 +60,46 @@ export function AdminInvoices() {
   const dealers = useApi("/admin/dealers");
   const list = data?.invoices || [];
 
-  const blank = { dealerId, amount: "", invoiceDate: today(), dueDate: "", note: "" };
+  const blank = { dealerId, invoiceNo: "", amount: "", invoiceDate: today(), dueDate: "", note: "", fileId: "" };
   const [form, setForm] = useState(blank);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [importMsg, setImportMsg] = useState("");
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  const importPdf = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.type !== "application/pdf") return toast("Please choose a PDF file.", "error");
+    if (file.size > 3 * 1024 * 1024) return toast("PDF must be under 3 MB.", "error");
+    setReading(true);
+    setImportMsg("");
+    try {
+      const b64 = await new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result).split(",")[1]);
+        fr.onerror = reject;
+        fr.readAsDataURL(file);
+      });
+      const r = await api.post("/admin/invoices/extract", { pdf: b64 });
+      const f = r.fields || {};
+      setForm((cur) => ({
+        ...cur,
+        fileId: r.fileId,
+        invoiceNo: f.invoiceNo || cur.invoiceNo,
+        amount: f.amount || cur.amount,
+        invoiceDate: f.invoiceDate || cur.invoiceDate,
+        dealerId: f.dealerId || cur.dealerId,
+      }));
+      setImportMsg(r.message || "Details filled from the PDF. Please check every field before saving.");
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      setReading(false);
+    }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -74,6 +109,7 @@ export function AdminInvoices() {
       await api.post("/admin/invoices", form);
       toast("Invoice created.");
       setForm({ ...blank, dealerId: form.dealerId });
+      setImportMsg("");
       retry();
     } catch (err) {
       setErrors(err.details || {});
@@ -103,6 +139,14 @@ export function AdminInvoices() {
 
       <section className="panel">
         <h2>New invoice</h2>
+        <div className="form-row">
+          <label>Import from PDF (optional)
+            <input className="input" type="file" accept="application/pdf" onChange={importPdf} disabled={reading} />
+          </label>
+          {reading && <small className="muted">Reading PDF…</small>}
+          {importMsg && <small className="muted">{importMsg}</small>}
+          {form.fileId && <small className="muted">PDF attached.</small>}
+        </div>
         <form onSubmit={submit} className="form-grid">
           <label>Dealer
             <select className="input" value={form.dealerId} onChange={set("dealerId")}>
@@ -112,6 +156,10 @@ export function AdminInvoices() {
               ))}
             </select>
             {errors.dealerId && <small className="form-error">{errors.dealerId}</small>}
+          </label>
+          <label>Bill number (blank = auto)
+            <input className="input" maxLength={40} value={form.invoiceNo} onChange={set("invoiceNo")} />
+            {errors.invoiceNo && <small className="form-error">{errors.invoiceNo}</small>}
           </label>
           <label>Amount (₹)
             <input className="input" type="number" min="0" step="0.01" value={form.amount} onChange={set("amount")} />
@@ -161,6 +209,7 @@ export function AdminInvoices() {
                   <td data-label="Outstanding">{money(i.outstanding)}</td>
                   <td data-label="Status"><InvoiceBadge invoice={i} /></td>
                   <td data-label="Action">
+                    {i.hasFile && <a className="btn btn-outline btn-sm" href={`/api/admin/invoices/${i.id}/pdf`} target="_blank" rel="noreferrer">PDF</a>}
                     {i.status === "open" && i.paid === 0 && (
                       <button type="button" className="btn btn-outline btn-sm" onClick={() => cancel(i)}>Cancel</button>
                     )}
