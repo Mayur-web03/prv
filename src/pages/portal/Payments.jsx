@@ -3,8 +3,7 @@ import useApi from "../../hooks/useApi";
 import { EmptyView, ErrorView, Skeleton } from "../../components/ui/StateViews";
 import { fmtDate } from "../../utils/format";
 import { money } from "../../utils/money";
-
-export const MODE_LABEL = { upi: "UPI", neft: "NEFT", rtgs: "RTGS", imps: "IMPS", cheque: "Cheque", cash: "Cash" };
+import { MODE_LABEL } from "../../utils/payments";
 
 export default function Payments() {
   const { data, error, loading, retry } = useApi("/dealer/payments");

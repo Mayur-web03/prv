@@ -5,7 +5,7 @@ import { useToast } from "../../components/ui/useToast";
 import { EmptyView, ErrorView, Skeleton } from "../../components/ui/StateViews";
 import { fmtDate } from "../../utils/format";
 import { money } from "../../utils/money";
-import { MODE_LABEL } from "./Payments";
+import { MODE_LABEL } from "../../utils/payments";
 
 const today = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 const dayDiff = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
