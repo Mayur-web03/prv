@@ -1,4 +1,4 @@
-// One serverless function for the whole portal API. Lives at api/[...path].js (NOT inside api/_lib).
+// One serverless function for the whole portal API. Lives at api/index.js (NOT inside api/_lib).
 // Helper modules live in api/_lib/ (Vercel never turns underscore folders into functions).
 import { ApiError, checkOrigin, readBody, sendJson } from "./_lib/http.js";
 import { getUser, login, logout, requireUser } from "./_lib/auth.js";
