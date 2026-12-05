@@ -49,6 +49,9 @@ function App() {
               <Route path="*" element={<NotFound />} />
             </Route>
 
+            {/* Direct password reset route */}
+            <Route path="/reset-password" element={<LoginPage area="dealer" />} />
+
             {/* Dealer portal */}
             <Route path="/dealer-portal/login" element={<LoginPage area="dealer" />} />
             <Route
