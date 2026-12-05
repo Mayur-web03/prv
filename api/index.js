@@ -2,11 +2,13 @@
 // Helper modules live in api/_lib/ (Vercel never turns underscore folders into functions).
 import { ApiError, checkOrigin, readBody, sendJson } from "./_lib/http.js";
 import { getUser, login, logout, requestPasswordReset, requireUser, resetPassword } from "./_lib/auth.js";
+import { assertId } from "./_lib/orders.js";
 import * as orders from "./_lib/orders.js";
 import * as admin from "./_lib/admin.js";
 import * as products from "./_lib/products.js";
 import * as dealers from "./_lib/dealers.js";
 import * as billing from "./_lib/billing.js";
+import * as invImport from "./_lib/invoiceImport.js";
 
 // Sirf Codespaces ke liye: CODESPACE_NAME Vercel production pe set nahi hota.
 function isCodespacesLocal(req) {
@@ -78,6 +80,7 @@ export default async function handler(req, res) {
 
     // ----- dealer billing -----
     if (m === "GET" && path === "/dealer/invoices") return sendJson(res, 200, await billing.dealerList(user));
+    if ((r = path.match(/^\/dealer\/invoices\/([^/]+)\/pdf$/)) && m === "GET") { assertId(r[1]); return await invImport.sendInvoicePdf(user, r[1], res); }
     if ((r = path.match(/^\/dealer\/invoices\/([^/]+)$/)) && m === "GET")
       return sendJson(res, 200, await billing.dealerGet(user, r[1]));
 
@@ -92,6 +95,8 @@ export default async function handler(req, res) {
 
     // ----- admin: billing -----
     if (m === "GET" && path === "/admin/billing") return sendJson(res, 200, await billing.dealerDues(user));
+    if (m === "POST" && path === "/admin/invoices/extract") return sendJson(res, 200, await invImport.extractInvoice(user, body));
+    if ((r = path.match(/^\/admin\/invoices\/([^/]+)\/pdf$/)) && m === "GET") { assertId(r[1]); return await invImport.sendInvoicePdf(user, r[1], res); }
     if (path === "/admin/invoices") {
       if (m === "GET") return sendJson(res, 200, await billing.adminList(user, query));
       if (m === "POST") return sendJson(res, 201, await billing.create(user, body));
