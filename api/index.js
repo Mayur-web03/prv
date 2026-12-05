@@ -6,6 +6,7 @@ import * as orders from "./_lib/orders.js";
 import * as admin from "./_lib/admin.js";
 import * as products from "./_lib/products.js";
 import * as dealers from "./_lib/dealers.js";
+import * as billing from "./_lib/billing.js";
 
 // Sirf Codespaces ke liye: CODESPACE_NAME Vercel production pe set nahi hota.
 function isCodespacesLocal(req) {
@@ -25,10 +26,10 @@ export default async function handler(req, res) {
 
     const url = new URL(req.url, "http://localhost");
     const query = Object.fromEntries(url.searchParams);
-const rewritten = query.__path;
-delete query.__path;
-delete query.path;
-const path = (rewritten ? `/${rewritten}` : url.pathname.replace(/^\/api/, "")).replace(/\/+$/, "") || "/";
+    const rewritten = query.__path;
+    delete query.__path;
+    delete query.path;
+    const path = (rewritten ? `/${rewritten}` : url.pathname.replace(/^\/api/, "")).replace(/\/+$/, "") || "/";
     const body = readBody(req);
     const m = req.method;
     console.log("API HIT:", m, req.url, "=> path:", path, "query:", query);
@@ -73,6 +74,11 @@ const path = (rewritten ? `/${rewritten}` : url.pathname.replace(/^\/api/, "")).
     if (m === "GET" && path === "/dealer/notifications") return sendJson(res, 200, await orders.listNotifications(user));
     if (m === "POST" && path === "/dealer/notifications/read") return sendJson(res, 200, await orders.markNotificationsRead(user));
 
+    // ----- dealer billing -----
+    if (m === "GET" && path === "/dealer/invoices") return sendJson(res, 200, await billing.dealerList(user));
+    if ((r = path.match(/^\/dealer\/invoices\/([^/]+)$/)) && m === "GET")
+      return sendJson(res, 200, await billing.dealerGet(user, r[1]));
+
     // ----- admin: order review, processing, dispatch -----
     if (m === "GET" && path === "/admin/orders") return sendJson(res, 200, await admin.listAdminOrders(user, query));
     if ((r = path.match(/^\/admin\/orders\/([^/]+)\/review$/)) && m === "PUT")
@@ -81,6 +87,15 @@ const path = (rewritten ? `/${rewritten}` : url.pathname.replace(/^\/api/, "")).
       return sendJson(res, 200, await admin.performAction(user, r[1], body));
     if ((r = path.match(/^\/admin\/orders\/([^/]+)$/)) && m === "GET")
       return sendJson(res, 200, await admin.getAdminOrder(user, r[1]));
+
+    // ----- admin: billing -----
+    if (m === "GET" && path === "/admin/billing") return sendJson(res, 200, await billing.dealerDues(user));
+    if (path === "/admin/invoices") {
+      if (m === "GET") return sendJson(res, 200, await billing.adminList(user, query));
+      if (m === "POST") return sendJson(res, 201, await billing.create(user, body));
+    }
+    if ((r = path.match(/^\/admin\/invoices\/([^/]+)\/cancel$/)) && m === "POST")
+      return sendJson(res, 200, await billing.cancel(user, r[1], body));
 
     // ----- admin: products (Phase 2) -----
     if (path === "/admin/products") {
