@@ -404,13 +404,18 @@ export async function adminSummary(user) {
 export async function listNotifications(user) {
   requireDealer(user);
   const rows = await getSql()`
-    select id, order_id, message, created_at, read_at from notifications
+    select id, order_id, kind, invoice_id, invoice_no, amount_paise, message, created_at, read_at
+    from notifications
     where dealer_id = ${user.dealerId}::uuid order by id desc limit 20`;
   return {
     unread: rows.filter((n) => !n.read_at).length,
     notifications: rows.map((n) => ({
       id: String(n.id),
+      kind: n.kind,
       orderId: n.order_id,
+      invoiceId: n.invoice_id,
+      invoiceNo: n.invoice_no || "",
+      amount: n.amount_paise == null ? null : Number(n.amount_paise),
       message: n.message,
       createdAt: iso(n.created_at),
       read: !!n.read_at,

@@ -9,6 +9,7 @@ import * as products from "./_lib/products.js";
 import * as dealers from "./_lib/dealers.js";
 import * as billing from "./_lib/billing.js";
 import * as invImport from "./_lib/invoiceImport.js";
+import * as payments from "./_lib/payments.js";
 
 // Sirf Codespaces ke liye: CODESPACE_NAME Vercel production pe set nahi hota.
 function isCodespacesLocal(req) {
@@ -77,6 +78,9 @@ export default async function handler(req, res) {
     }
     if (m === "GET" && path === "/dealer/notifications") return sendJson(res, 200, await orders.listNotifications(user));
     if (m === "POST" && path === "/dealer/notifications/read") return sendJson(res, 200, await orders.markNotificationsRead(user));
+    if (m === "GET" && path === "/dealer/payments") return sendJson(res, 200, await payments.dealerList(user));
+    if ((r = path.match(/^\/dealer\/notifications\/(\d{1,18})\/read$/)) && m === "POST")
+      return sendJson(res, 200, await payments.markSeen(user, r[1]));
 
     // ----- dealer billing -----
     if (m === "GET" && path === "/dealer/invoices") return sendJson(res, 200, await billing.dealerList(user));
@@ -103,6 +107,12 @@ export default async function handler(req, res) {
     }
     if ((r = path.match(/^\/admin\/invoices\/([^/]+)\/cancel$/)) && m === "POST")
       return sendJson(res, 200, await billing.cancel(user, r[1], body));
+    if (path === "/admin/payments") {
+      if (m === "GET") return sendJson(res, 200, await payments.adminList(user, query));
+      if (m === "POST") return sendJson(res, 201, await payments.record(user, body));
+    }
+    if ((r = path.match(/^\/admin\/payments\/([^/]+)\/reverse$/)) && m === "POST")
+      return sendJson(res, 200, await payments.reverse(user, r[1], body));
 
     // ----- admin: products (Phase 2) -----
     if (path === "/admin/products") {
