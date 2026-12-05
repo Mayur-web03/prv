@@ -197,3 +197,24 @@ insert into products (name, slug, category, price_text, unit) values
   ('PRV Concealed Mixer', 'prv-concealed-mixer', 'mixers',        '₹6,999', 'pcs'),
   ('PRV Cutting Wheel',   'prv-cutting-wheel',   'crafts',        '₹1,299', 'pcs')
 on conflict (slug) do nothing;
+
+-- Phase 5: billing
+create sequence if not exists invoice_seq;
+
+create table if not exists invoices (
+  id            uuid primary key default gen_random_uuid(),
+  invoice_no    text not null unique default ('INV-' || lpad(nextval('invoice_seq')::text, 6, '0')),
+  dealer_id     uuid not null references dealers (id),
+  order_id      uuid references orders (id),
+  amount_paise  bigint not null check (amount_paise > 0),
+  paid_paise    bigint not null default 0 check (paid_paise >= 0 and paid_paise <= amount_paise),
+  invoice_date  date not null default current_date,
+  due_date      date not null check (due_date >= invoice_date),
+  status        text not null default 'open' check (status in ('open', 'cancelled')),
+  note          text,
+  cancel_reason text,
+  created_by    uuid references users (id),
+  created_at    timestamptz not null default now()
+);
+create index if not exists invoices_dealer_idx on invoices (dealer_id, due_date);
+create index if not exists invoices_status_idx on invoices (status, due_date);
