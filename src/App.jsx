@@ -24,6 +24,8 @@ import AdminProducts, { AdminProductForm } from "./pages/portal/AdminProducts";
 import AdminDealers, { AdminDealerDetail } from "./pages/portal/AdminDealers";
 import Billing, { InvoiceDetail } from "./pages/portal/Billing";
 import { AdminBilling, AdminInvoices } from "./pages/portal/AdminBilling";
+import Payments from "./pages/portal/Payments";
+import AdminPayments from "./pages/portal/AdminPayments";
 
 const ScrollToTop = () => {
   useScrollTop();
@@ -68,7 +70,7 @@ function App() {
               <Route path="orders/:id" element={<OrderDetail />} />
               <Route path="billing" element={<Billing />} />
               <Route path="invoices/:id" element={<InvoiceDetail />} />
-              <Route path="payments" element={<Placeholder title="Payments" phase={5} />} />
+              <Route path="payments" element={<Payments />} />
               <Route path="profile" element={<Placeholder title="Profile" phase={3} />} />
             </Route>
 
@@ -92,7 +94,7 @@ function App() {
               <Route path="dealers/:id" element={<ProtectedRoute area="admin" roles={[SA, OM, AC]}><AdminDealerDetail /></ProtectedRoute>} />
               <Route path="billing" element={<ProtectedRoute area="admin" roles={[SA, AC]}><AdminBilling /></ProtectedRoute>} />
               <Route path="invoices" element={<ProtectedRoute area="admin" roles={[SA, AC]}><AdminInvoices /></ProtectedRoute>} />
-              <Route path="payments" element={<ProtectedRoute area="admin" roles={[SA, AC]}><Placeholder title="Payments" phase={5} /></ProtectedRoute>} />
+              <Route path="payments" element={<ProtectedRoute area="admin" roles={[SA, AC]}><AdminPayments /></ProtectedRoute>} />
               <Route path="dispatch" element={<ProtectedRoute area="admin" roles={[SA, DP]}><AdminDispatch /></ProtectedRoute>} />
               <Route path="reports" element={<ProtectedRoute area="admin" roles={[SA, AC]}><Placeholder title="Reports" phase={5} /></ProtectedRoute>} />
               <Route path="settings" element={<ProtectedRoute area="admin" roles={[SA]}><Placeholder title="Settings" phase={1} /></ProtectedRoute>} />
