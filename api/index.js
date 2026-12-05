@@ -1,7 +1,7 @@
 // One serverless function for the whole portal API. Lives at api/index.js (NOT inside api/_lib).
 // Helper modules live in api/_lib/ (Vercel never turns underscore folders into functions).
 import { ApiError, checkOrigin, readBody, sendJson } from "./_lib/http.js";
-import { getUser, login, logout, requireUser } from "./_lib/auth.js";
+import { getUser, login, logout, requestPasswordReset, requireUser, resetPassword } from "./_lib/auth.js";
 import * as orders from "./_lib/orders.js";
 import * as admin from "./_lib/admin.js";
 import * as products from "./_lib/products.js";
@@ -46,6 +46,8 @@ export default async function handler(req, res) {
     // ----- auth (public) -----
     if (m === "POST" && path === "/auth/login") return sendJson(res, 200, await login(req, res, body));
     if (m === "POST" && path === "/auth/logout") return sendJson(res, 200, await logout(req, res));
+    if (m === "POST" && path === "/auth/forgot-password") return sendJson(res, 200, await requestPasswordReset(body));
+    if (m === "POST" && path === "/auth/reset-password") return sendJson(res, 200, await resetPassword(req, res, body));
     if (m === "GET" && path === "/auth/me") {
       const user = await getUser(req);
       if (!user) throw new ApiError(401, "Not signed in.");
