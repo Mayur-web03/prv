@@ -6,7 +6,7 @@ import { ROLES } from "../../auth/roles";
 import { useToast } from "../../components/ui/useToast";
 import { EmptyView, ErrorView, Skeleton } from "../../components/ui/StateViews";
 import StatusBadge from "../../components/orders/StatusBadge";
-import { fmtDateTime } from "../../utils/format";
+import { fmtDate, fmtDateTime } from "../../utils/format";
 
 const money = (paise) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format((paise || 0) / 100);
@@ -86,7 +86,7 @@ export function DealerDashboard() {
         <Cards
           items={[
             { label: "Outstanding", value: money(data.outstanding) },
-            { label: "Next due date", value: data.nextDueDate || "None" },
+            { label: "Next due date", value: data.nextDueDate ? fmtDate(data.nextDueDate) : "None" },
             { label: "Orders this month", value: data.ordersThisMonth },
             { label: "Pending approval", value: data.pendingApproval },
             { label: "Processing", value: data.processing },
