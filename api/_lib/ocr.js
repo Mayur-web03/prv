@@ -52,3 +52,9 @@ export async function ocrImage(base64, mimeType = "image/jpeg") {
     .join("")
     .trim();
 }
+
+// Example usage where b64 (base64 image) and mime (e.g. "image/jpeg" or "image/png") are available:
+export async function runOcr(b64, mime = "image/jpeg") {
+  const result = await ocrImage(b64, mime);
+  return result;
+}
