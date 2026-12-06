@@ -407,16 +407,10 @@ export default function NewOrder() {
                 {fileError}
               </div>
             )}
-            {file && (
-              <>
-                <button type="button" className="btn btn-primary" onClick={readImage} disabled={working}>
-                  {busy === "extract" ? "Reading image…" : "Read items from image"}
-                </button>
-                <small className="muted">
-                  Reading is a best effort. Handwriting can be misread, so please check every line. Your photo stays
-                  attached to the order for PRV to see.
-                </small>
-              </>
+              {file && (
+              <button type="button" className="btn btn-primary" onClick={readImage} disabled={working}>
+                {busy === "extract" ? "Reading image…" : "Read items from image"}
+              </button>
             )}
             {extractMsg && (
               <div className="form-error" role="status">
