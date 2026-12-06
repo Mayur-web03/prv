@@ -1,27 +1,54 @@
-// Google Cloud Vision, document text detection. The key lives only in Vercel env vars.
+// Gemini vision OCR. Key lives only in Vercel env vars (GEMINI_API_KEY).
 // Returns null when no key is configured, or the recognised text ("" if none found).
-export async function ocrImage(base64) {
-  const key = process.env.GOOGLE_VISION_API_KEY;
+export async function ocrImage(base64, mimeType = "image/jpeg") {
+  const key = process.env.GEMINI_API_KEY;
   if (!key) return null;
 
-  const r = await fetch("https://vision.googleapis.com/v1/images:annotate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key },
-    body: JSON.stringify({
-      requests: [
-        {
-          image: { content: base64 },
-          features: [{ type: "DOCUMENT_TEXT_DETECTION" }],
-          imageContext: { languageHints: ["en", "hi"] },
-        },
-      ],
-    }),
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!r.ok) throw new Error(`Vision HTTP ${r.status}`);
+  // Agar base64 string mein "data:image/...;base64," prefix laga ho toh use clean kar do
+  const cleanBase64 = base64.replace(/^data:image\/\w+;base64,/, "");
 
-  const first = (await r.json()).responses?.[0];
-  if (first?.error) throw new Error(`Vision: ${first.error.message}`);
-  return first?.fullTextAnnotation?.text || "";
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const r = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": key,
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              {
+                text:
+                  "This is a photo of a dealer's order list for sanitaryware/bath fittings (English or Hindi). " +
+                  "Transcribe every line exactly as written, one item per line, keeping the quantity and unit " +
+                  "next to each item name. Output only the text, no commentary. If there is no text, output nothing.",
+              },
+              {
+                inline_data: {
+                  mime_type: mimeType,
+                  data: cleanBase64,
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0 },
+      }),
+      signal: AbortSignal.timeout(25000),
+    }
+  );
+
+  if (!r.ok) {
+    const errText = await r.text().catch(() => "");
+    throw new Error(`Gemini HTTP ${r.status}${errText ? `: ${errText}` : ""}`);
+  }
+
+  const data = await r.json();
+  return (data.candidates?.[0]?.content?.parts || [])
+    .map((p) => p.text || "")
+    .join("")
+    .trim();
 }
-
