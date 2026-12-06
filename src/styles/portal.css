@@ -1,5 +1,3 @@
-/* Portal styles. Uses your existing tokens from theme.css; fallbacks are only
-   for safety. If your token names differ, change the var() names here. */
 .portal { --p-bg: var(--color-bg, #F5F1E9); --p-surface: var(--color-surface, #fff); --p-ink: var(--color-ink, #292B29);
   --p-muted: var(--color-muted, #666B64); --p-brass: var(--color-brass, #B49A73); --p-brass-dark: var(--color-brass-dark, #80643A);
   --p-olive: var(--color-olive, #343B34); --p-border: var(--color-border, #DED8CE);
