@@ -35,9 +35,24 @@ export function normalizeLine(line) {
     .replace(/(\d)([½¼¾⅛⅜])/g, "$1 $2")
     .replace(/[½¼¾⅛⅜]/g, (c) => FRACTIONS[c])
     .replace(/(\d)\s*(?:″|”|“|''|’’)/g, '$1"')
+    .replace(/(\d\/\d+)\s*['’](?!')/g, '$1"')   // 1/2' -> 1/2"
+    .replace(/(\d+\/\d+)\s*in\b\.?/gi, '$1"')   // 1/2 in -> 1/2"
     .replace(/(\d+(?:\/\d+)?)\s*(?:inches|inch)\b\.?/gi, '$1"')
     .replace(/"(?=\d)/g, '" ')
     .replace(/\b(pes|pcz)\b/gi, "pcs"); // common handwriting misreads
+}
+
+// Inch sizes like 1/2", 3/4", 1 1/2", 1.5". Pulled out of the name and put in the note.
+const SIZE_RE = /(?<![\d/.])((?:\d\s+)?\d+\/\d+|\d+(?:\.\d+)?)\s*"/g;
+
+export function extractSizes(line) {
+  const sizes = [];
+  const rest = line.replace(SIZE_RE, (_, s) => {
+    const size = `${s.replace(/\s+/g, " ")}"`;
+    if (!sizes.includes(size)) sizes.push(size);
+    return " ";
+  });
+  return { sizes, rest: rest.replace(/\s+/g, " ").trim() };
 }
 
 const clean = (s) => String(s || "").replace(/^[\s\-–:•*.]+|[\s\-–:,]+$/g, "").replace(/\s+/g, " ");
@@ -113,10 +128,14 @@ export function parseOrderText(text) {
     .filter(Boolean)
     .map((raw) => {
       const line = normalizeLine(raw);
-      const p = parseLine(line);
+      const { sizes, rest } = extractSizes(line);
+      const p = parseLine(rest || line);
+      const sizeNote = sizes.length ? `Size: ${sizes.join(", ")}` : "";
+      const note = [p.note, sizeNote].filter(Boolean).join("; ");
       return newRow({
         sourceText: raw,
         ...p,
+        note,
         matchName: suggestMatch(p.name),
         needsReview: p.confidence < 0.8,
         confirmed: false,
