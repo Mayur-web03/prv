@@ -165,7 +165,7 @@ export default function AdminPayments() {
                   <td data-label="Reference / UPI">{[p.referenceNo, p.upiId].filter(Boolean).join(" · ") || "-"}</td>
                   <td data-label="Timing">{timing(p.daysLate)}</td>
                   <td data-label="Status">
-                    <span className="badge">{p.status === "reversed" ? "Reversed" : "Received"}</span>
+                    <span className={`badge badge-${p.status}`}>{p.status === "reversed" ? "Reversed" : "Received"}</span>
                   </td>
                   <td data-label="Action">
                     {p.status === "received" && (

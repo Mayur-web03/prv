@@ -5,9 +5,22 @@ import { fmtDate } from "../../utils/format";
 import { money } from "../../utils/money";
 
 export function InvoiceBadge({ invoice }) {
-  const label = invoice.status === "cancelled" ? "Cancelled" : invoice.overdue ? "Overdue"
-    : invoice.outstanding <= 0 ? "Paid" : invoice.paid > 0 ? "Partly paid" : "Open";
-  return <span className="badge">{label}</span>;
+  let tone = "open";
+  let label = "Open";
+  if (invoice.status === "cancelled") {
+    tone = "cancelled";
+    label = "Cancelled";
+  } else if (invoice.overdue) {
+    tone = "overdue";
+    label = "Overdue";
+  } else if (invoice.outstanding <= 0) {
+    tone = "paid";
+    label = "Paid";
+  } else if (invoice.paid > 0) {
+    tone = "partly";
+    label = "Partly paid";
+  }
+  return <span className={`badge badge-${tone}`}>{label}</span>;
 }
 
 export default function Billing() {
