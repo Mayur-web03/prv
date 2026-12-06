@@ -27,6 +27,19 @@ const uid = () =>
     ? crypto.randomUUID()
     : `r_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
+const FRACTIONS = { "½": "1/2", "¼": "1/4", "¾": "3/4", "⅛": "1/8", "⅜": "3/8" };
+
+// Makes sizes uniform before parsing: 1/2", ½, 1/2 inch, 1/2”, 1/2"20pcs all become 1/2" followed by a space.
+export function normalizeLine(line) {
+  return String(line)
+    .replace(/(\d)([½¼¾⅛⅜])/g, "$1 $2")
+    .replace(/[½¼¾⅛⅜]/g, (c) => FRACTIONS[c])
+    .replace(/(\d)\s*(?:″|”|“|''|’’)/g, '$1"')
+    .replace(/(\d+(?:\/\d+)?)\s*(?:inches|inch)\b\.?/gi, '$1"')
+    .replace(/"(?=\d)/g, '" ')
+    .replace(/\b(pes|pcz)\b/gi, "pcs"); // common handwriting misreads
+}
+
 const clean = (s) => String(s || "").replace(/^[\s\-–:•*.]+|[\s\-–:,]+$/g, "").replace(/\s+/g, " ");
 
 const tokens = (s) =>
@@ -98,10 +111,11 @@ export function parseOrderText(text) {
     .split(/[\n;,]+/)
     .map((l) => l.replace(/^\s*(?:[-•*]+|\d{1,2}[.)])\s+/, "").trim())
     .filter(Boolean)
-    .map((line) => {
+    .map((raw) => {
+      const line = normalizeLine(raw);
       const p = parseLine(line);
       return newRow({
-        sourceText: line,
+        sourceText: raw,
         ...p,
         matchName: suggestMatch(p.name),
         needsReview: p.confidence < 0.8,
