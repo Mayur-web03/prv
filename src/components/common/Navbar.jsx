@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import "./Navbar.css";
-import logo from "../../assets/images/categories/logo.png";
 import SideMenu from "./SideMenu";
 import DealerLoginLink from "./DealerLoginLink";
 import useScrolled from "../../hooks/useScrolled";
@@ -101,8 +100,8 @@ const Navbar = () => {
             <span className="navbar-toggle-bars" aria-hidden="true" />
           </button>
 
-          <Link to="/" className="navbar-logo">
-            <img src={logo} alt="PRV home" width="145" height="56" />
+          <Link to="/" className="navbar-logo" aria-label="PRV home">
+            <span className="navbar-logo-text">PRV</span>
           </Link>
 
           <nav className="navbar-links" aria-label="Primary">
