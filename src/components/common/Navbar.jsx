@@ -100,8 +100,8 @@ const Navbar = () => {
             <span className="navbar-toggle-bars" aria-hidden="true" />
           </button>
 
-          <Link to="/" className="navbar-logo" aria-label="PRV home">
-            <span className="navbar-logo-text">PRV</span>
+          <Link to="/" className="navbar-logo footer-wordmark" aria-label="PRV home">
+            PRV
           </Link>
 
           <nav className="navbar-links" aria-label="Primary">
