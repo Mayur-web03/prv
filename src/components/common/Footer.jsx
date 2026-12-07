@@ -12,7 +12,11 @@ const Footer = () => {
             <Link to="/" className="footer-wordmark">
               PRV
             </Link>
-            <p className="footer-tagline">Precision. Craft. Trust.</p>
+            <p className="footer-tagline">
+              Crafted by Vision,
+              <br />
+              Realized by Precision
+            </p>
           </div>
 
           <nav aria-labelledby="footer-products">
@@ -45,7 +49,7 @@ const Footer = () => {
               <li>
                 <DealerLoginLink className="footer-link" />
               </li>
-              {/* 👇 Yahan Staff & Admin Login link add kiya hai */}
+              {/* Staff & Admin Login link*/}
               <li>
                 <Link to="/admin/login" className="footer-link">
                   Staff & Admin Login
